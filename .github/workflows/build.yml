@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # the OBS release the Windows and macOS builds are checked against (same as buildspec.json)
+  OBS_VERSION: 31.1.1
+
 jobs:
   linux:
     # built against an older OBS on an older system, so the same file runs on newer ones
@@ -24,21 +28,107 @@ jobs:
           cmake --build build
       - name: Package
         run: |
-          ver="${GITHUB_REF_NAME#v}"
-          [ "$GITHUB_REF_TYPE" = tag ] || ver="dev-${GITHUB_SHA::7}"
+          ver="$(jq -r .version buildspec.json)"
           cmake --install build --prefix stage
           cp README.md LICENSE stage/dotimage-obs/
           mkdir -p dist
           tar -C stage -czf "dist/dotimage-obs-${ver}-linux-x86_64.tar.gz" dotimage-obs
-          (cd dist && sha256sum *.tar.gz > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: dotimage-obs-linux-x86_64
+          name: linux
           path: dist/*
+
+  windows:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (downloads the OBS sources and OBS's pre-built dependencies)
+        run: |
+          cmake --preset windows-x64
+          cmake --build build_x64 --config Release
+          cmake --build build_x64 --config Release --target render-check
+      - name: Package
+        run: |
+          $ver = (Get-Content buildspec.json -Raw | ConvertFrom-Json).version
+          cmake --install build_x64 --config Release --prefix stage
+          Get-ChildItem stage -Recurse -Filter *.pdb | Remove-Item
+          Copy-Item README.md, LICENSE stage/dotimage-obs/
+          New-Item -ItemType Directory dist | Out-Null
+          Compress-Archive -Path stage/dotimage-obs -DestinationPath "dist/dotimage-obs-$ver-windows-x64.zip"
+      - name: Draw with it inside a real OBS (Direct3D 11, software adapter)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:OBS_VERSION -R obsproject/obs-studio -p "OBS-Studio-$($env:OBS_VERSION)-Windows-x64.zip" -O obs.zip
+          Expand-Archive obs.zip -DestinationPath obs
+          Copy-Item build_x64/Release/render-check.exe obs/bin/64bit/
+          $env:DOTIMAGE_CORE_BIN = "$PWD/obs/obs-plugins/64bit"
+          $env:DOTIMAGE_CORE_DATA = "$PWD/obs/data/obs-plugins"
+          New-Item -ItemType Directory shots | Out-Null
+          Push-Location obs/bin/64bit
+          $looks = @{ circles = '{"pitch":10}'; hexagons = '{"pitch":12,"shape":3,"stagger":true,"palette":2}';
+                      text = '{"pitch":12,"shape":9,"palette":5}'; stars = '{"pitch":16,"shape":7,"palette":3,"scanlines":0.6}' }
+          foreach ($k in $looks.Keys) {
+            ./render-check.exe "$PWD/../../../stage/dotimage-obs/bin/64bit/dotimage-obs.dll" "$PWD/../../../stage/dotimage-obs/data" `
+              "$PWD/../../../test/pattern.png" "$PWD/../../../shots/$k.rgba" $looks[$k]
+            if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+          }
+          Pop-Location
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-shots
+          path: shots/*
+
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (universal: Apple silicon + Intel)
+        run: |
+          cmake --preset macos
+          cmake --build build_macos --config Release
+          cmake --build build_macos --config Release --target render-check
+      - name: Package
+        run: |
+          ver="$(jq -r .version buildspec.json)"
+          mkdir -p dist stage
+          cp -R build_macos/Release/dotimage-obs.plugin stage/
+          cp README.md LICENSE stage/
+          (cd stage && ditto -c -k --sequesterRsrc . "../dist/dotimage-obs-${ver}-macos-universal.zip")
+      - name: Draw with it inside a real OBS (OpenGL)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$OBS_VERSION" -R obsproject/obs-studio -p "OBS-Studio-${OBS_VERSION}-macOS-Apple.dmg" -O obs.dmg
+          mnt="$(hdiutil attach -nobrowse -readonly obs.dmg | awk -F'\t' '/\/Volumes\//{print $NF}' | tail -1)"
+          app="$mnt/OBS.app"
+          export DYLD_FRAMEWORK_PATH="$app/Contents/Frameworks" DYLD_LIBRARY_PATH="$app/Contents/Frameworks"
+          export DOTIMAGE_CORE_BIN="$app/Contents/PlugIns"
+          plugin="$PWD/stage/dotimage-obs.plugin"
+          mkdir -p shots
+          ./build_macos/Release/render-check "$plugin/Contents/MacOS/dotimage-obs" "$plugin/Contents/Resources" \
+            "$PWD/test/pattern.png" shots/hexagons.rgba '{"pitch":12,"shape":3,"stagger":true,"palette":2}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-shots
+          path: shots/*
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: linux
+    needs: [linux, windows, macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -46,11 +136,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: dotimage-obs-linux-x86_64
+          pattern: '{linux,windows,macos}'
           path: dist
+          merge-multiple: true
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          (cd dist && sha256sum * > SHA256SUMS.txt)
           notes="$(awk '/^## /{n++} n==1' CHANGELOG.md | tail -n +2)"
           gh release create "$GITHUB_REF_NAME" dist/* --title "Dot Image $GITHUB_REF_NAME" --notes "$notes"

@@ -1,19 +1,34 @@
-cmake_minimum_required(VERSION 3.16)
-project(dotimage-obs VERSION 0.1.0 LANGUAGES C)
+cmake_minimum_required(VERSION 3.28...3.30)
 
+# Build setup from OBS's plugin template (cmake/): on Windows and macOS it downloads the OBS sources and
+# OBS's pre-built dependencies named in buildspec.json; on Linux it uses the system's OBS development files.
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/common/bootstrap.cmake" NO_POLICY_SCOPE)
+
+project(${_name} VERSION ${_version} LANGUAGES C)
+
+include(compilerconfig)
+include(defaults)
+include(helpers)
+
+add_library(${CMAKE_PROJECT_NAME} MODULE src/dotimage-filter.c)
 find_package(libobs REQUIRED)
+target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE OBS::libobs)
+target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE DOTIMAGE_VERSION="${PLUGIN_VERSION}")
 
-add_library(dotimage-obs MODULE src/dotimage-filter.c)
-target_link_libraries(dotimage-obs PRIVATE OBS::libobs)
-target_compile_definitions(dotimage-obs PRIVATE DOTIMAGE_VERSION="${PROJECT_VERSION}")
-set_target_properties(dotimage-obs PROPERTIES PREFIX "" C_STANDARD 11)
-target_compile_options(dotimage-obs PRIVATE -Wall -Wextra)
-
-# Lays the plugin out the way OBS looks for it in a user's plugins folder:
-#   <prefix>/dotimage-obs/bin/64bit/dotimage-obs.so and <prefix>/dotimage-obs/data/...
-install(TARGETS dotimage-obs LIBRARY DESTINATION dotimage-obs/bin/64bit)
-install(DIRECTORY data/ DESTINATION dotimage-obs/data)
+if(OS_LINUX)
+  # Linux: lay the plugin out the way OBS looks for it in a user's plugins folder:
+  #   <prefix>/dotimage-obs/bin/64bit/dotimage-obs.so and <prefix>/dotimage-obs/data/...
+  set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES PREFIX "")
+  install(TARGETS ${CMAKE_PROJECT_NAME} LIBRARY DESTINATION ${CMAKE_PROJECT_NAME}/bin/64bit)
+  install(DIRECTORY data/ DESTINATION ${CMAKE_PROJECT_NAME}/data)
+else()
+  # Windows: <prefix>/dotimage-obs/bin/64bit/dotimage-obs.dll + data; macOS: dotimage-obs.plugin bundle
+  set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
+endif()
 
 # A windowless check: loads the plugin in libobs, puts the filter on a picture or video, saves what comes out.
 add_executable(render-check EXCLUDE_FROM_ALL test/render_check.c)
-target_link_libraries(render-check PRIVATE OBS::libobs X11)
+target_link_libraries(render-check PRIVATE OBS::libobs)
+if(OS_LINUX)
+  target_link_libraries(render-check PRIVATE X11)
+endif()
