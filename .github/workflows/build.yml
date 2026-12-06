@@ -1,0 +1,56 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    # built against an older OBS on an older system, so the same file runs on newer ones
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OBS headers
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libobs-dev cmake
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Package
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = tag ] || ver="dev-${GITHUB_SHA::7}"
+          cmake --install build --prefix stage
+          cp README.md LICENSE stage/dotimage-obs/
+          mkdir -p dist
+          tar -C stage -czf "dist/dotimage-obs-${ver}-linux-x86_64.tar.gz" dotimage-obs
+          (cd dist && sha256sum *.tar.gz > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dotimage-obs-linux-x86_64
+          path: dist/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: linux
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dotimage-obs-linux-x86_64
+          path: dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="$(awk '/^## /{n++} n==1' CHANGELOG.md | tail -n +2)"
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Dot Image $GITHUB_REF_NAME" --notes "$notes"
