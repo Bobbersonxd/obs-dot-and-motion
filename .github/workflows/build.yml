@@ -91,7 +91,7 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Build (universal: Apple silicon + Intel)
+      - name: Build (universal, for Apple silicon and Intel)
         run: |
           cmake --preset macos
           cmake --build build_macos --config Release
