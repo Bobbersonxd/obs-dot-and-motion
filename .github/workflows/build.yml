@@ -112,6 +112,11 @@ jobs:
           app="$mnt/OBS.app"
           export DYLD_FRAMEWORK_PATH="$app/Contents/Frameworks" DYLD_LIBRARY_PATH="$app/Contents/Frameworks"
           export DOTIMAGE_CORE_BIN="$app/Contents/PlugIns"
+          ls "$app/Contents/Frameworks" | grep -i obs || true
+          gl="$(find "$app/Contents/Frameworks" -maxdepth 1 -iname 'libobs-opengl*' | head -1)"
+          if [[ -d "$gl" ]]; then gl="$gl/$(basename "${gl%.*}")"; fi
+          echo "graphics module: $gl"
+          export DOTIMAGE_GRAPHICS="$gl"
           plugin="$PWD/stage/dotimage-obs.plugin"
           mkdir -p shots
           ./build_macos/Release/render-check "$plugin/Contents/MacOS/dotimage-obs" "$plugin/Contents/Resources" \
