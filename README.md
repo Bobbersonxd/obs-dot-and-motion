@@ -5,8 +5,8 @@
 <p align="center">
   <a href="https://github.com/Bobbersonxd/obs-dot-image/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Bobbersonxd/obs-dot-image?label=download&color=white&labelColor=111"></a>
   <a href="https://github.com/Bobbersonxd/obs-dot-image/actions/workflows/build.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Bobbersonxd/obs-dot-image/build.yml?labelColor=111"></a>
-  <img alt="OBS 30 or newer" src="https://img.shields.io/badge/OBS-30%2B-white?labelColor=111">
-  <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-white?labelColor=111">
+  <img alt="OBS 31 or newer" src="https://img.shields.io/badge/OBS-31%2B-white?labelColor=111">
+  <img alt="Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-white?labelColor=111">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-white?labelColor=111"></a>
 </p>
 
@@ -39,9 +39,39 @@ Every picture on this page was drawn by the plugin itself.
 
 ## Install
 
-1. Download `dotimage-obs-…-linux-x86_64.tar.gz` from the
-   [latest release](https://github.com/Bobbersonxd/obs-dot-image/releases/latest).
-2. Unpack it into your OBS plugins folder:
+Download the file for your system from the
+[latest release](https://github.com/Bobbersonxd/obs-dot-image/releases/latest), then:
+
+<details open>
+<summary><b>Windows</b></summary>
+
+1. Unzip `dotimage-obs-…-windows-x64.zip`.
+2. Move the `dotimage-obs` folder into `C:\ProgramData\obs-studio\plugins`
+   (create the `plugins` folder if it isn't there).
+   You should end up with `C:\ProgramData\obs-studio\plugins\dotimage-obs\bin\64bit\dotimage-obs.dll`.
+3. Restart OBS.
+
+</details>
+
+<details open>
+<summary><b>macOS</b> (Apple silicon and Intel)</summary>
+
+1. Unzip `dotimage-obs-…-macos-universal.zip`.
+2. Move `dotimage-obs.plugin` into `~/Library/Application Support/obs-studio/plugins`
+   (in Finder: Go > Go to Folder…, paste that path; create `plugins` if it isn't there).
+3. The plugin isn't signed by Apple yet, so macOS may block it. If OBS doesn't list Dot Image, run this
+   once in Terminal, then restart OBS:
+
+   ```bash
+   xattr -dr com.apple.quarantine ~/Library/Application\ Support/obs-studio/plugins/dotimage-obs.plugin
+   ```
+
+</details>
+
+<details open>
+<summary><b>Linux</b></summary>
+
+1. Unpack it into your OBS plugins folder:
 
    ```bash
    mkdir -p ~/.config/obs-studio/plugins
@@ -49,12 +79,14 @@ Every picture on this page was drawn by the plugin itself.
    ```
 
    You should now have `~/.config/obs-studio/plugins/dotimage-obs/bin/64bit/dotimage-obs.so`.
-3. Restart OBS.
+2. Restart OBS.
 
-> **Flatpak OBS:** use `~/.var/app/com.obsproject.Studio/config/obs-studio/plugins` instead.
-> Not tested yet; please open an issue and say if it works.
+Flatpak OBS: use `~/.var/app/com.obsproject.Studio/config/obs-studio/plugins` instead (not tested yet;
+please open an issue and say if it works).
 
-Built for OBS 30 and newer; tested on OBS 33. Windows and macOS builds are not ready yet (see [Roadmap](#roadmap)).
+</details>
+
+Needs OBS 31 or newer on Windows and macOS, OBS 30 or newer on Linux.
 
 ## Use it
 
@@ -93,8 +125,8 @@ Built for OBS 30 and newer; tested on OBS 33. Windows and macOS builds are not r
 
 ## Build from source
 
-You need CMake, a C compiler and OBS's development files (`libobs-dev` on Debian and Ubuntu; included in
-the `obs-studio` package on Arch).
+**Linux**: you need CMake, a C compiler and OBS's development files (`libobs-dev` on Debian and Ubuntu;
+included in the `obs-studio` package on Arch).
 
 ```bash
 git clone https://github.com/Bobbersonxd/obs-dot-image.git
@@ -104,6 +136,18 @@ cd obs-dot-image
 
 `install.sh` builds the plugin and copies it into `~/.config/obs-studio/plugins/dotimage-obs`.
 Set `OBS_PLUGINS` to install somewhere else.
+
+**Windows** (Visual Studio 2022) and **macOS** (Xcode 16): the build uses
+[OBS's plugin template](https://github.com/obsproject/obs-plugintemplate) setup, which downloads the OBS
+sources and dependencies named in `buildspec.json` for you:
+
+```bash
+cmake --preset windows-x64      # or: cmake --preset macos
+cmake --build build_x64 --config Release      # or: build_macos
+```
+
+Every push is built and checked on all three systems by GitHub Actions: the filter is loaded into a real
+copy of OBS and has to draw a picture (Direct3D 11 on Windows, OpenGL on macOS and Linux).
 
 ### How it works
 
@@ -118,7 +162,7 @@ in the list in the C file. Pull requests welcome.
 
 ## Roadmap
 
-- Windows and macOS builds
+- Signed macOS build, so no Terminal step is needed
 - Presets you can save and switch with a hotkey
 - People-aware effects (dots only on you, outlines, trails), brought over from the
   Dot Image desktop app
