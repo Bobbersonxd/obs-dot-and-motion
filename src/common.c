@@ -114,6 +114,10 @@ void mt_memory_init(struct mt_memory *m)
 	// (half floats: a slow fade takes off tiny amounts each frame, which 8 bits per colour would lose)
 	m->state[0] = gs_texrender_create(GS_RGBA16F, GS_ZS_NONE);
 	m->state[1] = gs_texrender_create(GS_RGBA16F, GS_ZS_NONE);
+	for (int i = 0; i < MT_LEVELS; i++)
+		m->small[i] = gs_texrender_create(GS_RGBA16F, GS_ZS_NONE);
+	m->heart[0] = gs_texrender_create(GS_RGBA16F, GS_ZS_NONE);
+	m->heart[1] = gs_texrender_create(GS_RGBA16F, GS_ZS_NONE);
 	obs_leave_graphics();
 }
 
@@ -122,6 +126,10 @@ void mt_memory_free(struct mt_memory *m)
 	obs_enter_graphics();
 	gs_texrender_destroy(m->state[0]);
 	gs_texrender_destroy(m->state[1]);
+	for (int i = 0; i < MT_LEVELS; i++)
+		gs_texrender_destroy(m->small[i]);
+	gs_texrender_destroy(m->heart[0]);
+	gs_texrender_destroy(m->heart[1]);
 	obs_leave_graphics();
 }
 
@@ -142,14 +150,64 @@ void mt_memory_step(struct mt_memory *m, gs_effect_t *e, gs_texture_t *pic, uint
 		m->age = 0.0f;
 	m->age += dt;
 
+	// (OBS forgets every value after each pass, and its OpenGL side wants them all set: these first)
+	float fade_k = 3.0f * dt / (fade < 0.1f ? 0.1f : fade);
+#define MT_BASE()                                                   \
+	do {                                                        \
+		mt_setf(e, "steady", 0.0f);                         \
+		mt_setf(e, "far_first", 0.0f);                      \
+		mt_setf(e, "aspect", (float)w / (float)h);          \
+		mt_setf(e, "fade_k", fade_k);                       \
+		mt_setf(e, "still", 0.2f * powf(0.0625f, sensitivity)); \
+	} while (0)
+	// how much of the picture changed, and where (only needed for the two settings)
+	gs_texture_t *sums = NULL, *heart = NULL;
+	if (!m->fresh && (m->steady || m->far_first)) {
+		mt_setv2(e, "texel", 1.0f / MT_SMALL_W, 1.0f / MT_SMALL_H);
+		MT_BASE();
+		mt_settex(e, "image", pic);
+		mt_settex(e, "state", was);
+		uint32_t sw = MT_SMALL_W, sh = MT_SMALL_H;
+		bool ok = mt_draw_into(m->small[0], sw, sh, e, "Change", pic);
+		for (int i = 1; ok && i < MT_LEVELS; i++) {
+			gs_texture_t *t = gs_texrender_get_texture(m->small[i - 1]);
+			sw = sw > 1 ? sw / 2 : 1;
+			sh = sh > 1 ? sh / 2 : 1;
+			MT_BASE();
+			mt_settex(e, "image", t);
+			ok = mt_draw_into(m->small[i], sw, sh, e, "Half", t);
+		}
+		sums = ok ? gs_texrender_get_texture(m->small[MT_LEVELS - 1]) : NULL;
+		if (sums && m->far_first) {
+			gs_texture_t *hw = gs_texrender_get_texture(m->heart[m->hnow]);
+			MT_BASE();
+			mt_settex(e, "sums", sums);
+			mt_settex(e, "state", hw && m->hhave ? hw : sums);
+			mt_setf(e, "first", hw && m->hhave ? 0.0f : 1.0f);
+			mt_setf(e, "heart_rate", 1.0f - expf(-dt / 0.5f));
+			if (mt_draw_into(m->heart[1 - m->hnow], 1, 1, e, "Heart", sums)) {
+				m->hnow = 1 - m->hnow;
+				m->hhave = true;
+				heart = gs_texrender_get_texture(m->heart[m->hnow]);
+			}
+		}
+	}
+	if (m->fresh)
+		m->hhave = false;
+
 	mt_setv2(e, "texel", 1.0f / (float)w, 1.0f / (float)h);
 	mt_settex(e, "image", pic);
 	mt_settex(e, "state", m->fresh ? pic : was);
+	mt_settex(e, "sums", sums ? sums : pic);
+	mt_settex(e, "heart", heart ? heart : pic);
+	mt_setf(e, "steady", sums && m->steady ? 1.0f : 0.0f);
+	mt_setf(e, "far_first", heart ? 1.0f : 0.0f);
+	mt_setf(e, "aspect", (float)w / (float)h);
 	// how much the brightness has to change to count: a fifth of the range at the least sensitive,
 	// an eightieth at the most
 	mt_setf(e, "still", 0.2f * powf(0.0625f, sensitivity));
 	mt_setf(e, "follow", 0.6f);
-	mt_setf(e, "keep", expf(-3.0f * dt / (fade < 0.1f ? 0.1f : fade)));
+	mt_setf(e, "fade_k", fade_k);
 	mt_setf(e, "settled", m->age > 1.0f ? 1.0f : 0.0f); // (a camera's first moment is it settling, not movement)
 	mt_setf(e, "first", m->fresh ? 1.0f : 0.0f);
 
@@ -159,4 +217,12 @@ void mt_memory_step(struct mt_memory *m, gs_effect_t *e, gs_texture_t *pic, uint
 		m->fresh = false;
 		m->have = true;
 	}
+}
+
+void mt_memory_draw_values(gs_effect_t *e)
+{
+	mt_setf(e, "steady", 0.0f);
+	mt_setf(e, "far_first", 0.0f);
+	mt_setf(e, "aspect", 1.0f);
+	mt_setf(e, "fade_k", 0.0f);
 }

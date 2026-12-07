@@ -30,6 +30,10 @@ bool mt_new_frame(uint64_t *last, float *dt);
 #define MT_PALETTES 6
 void mt_add_palettes(obs_property_t *list, int first_value);
 
+#define MT_SMALL_W 128
+#define MT_SMALL_H 64
+#define MT_LEVELS 8 // 128x64, 64x32 .. 1x1
+
 // Motion memory, per pixel: r the brightness the picture had, g how much it moved (fading slowly).
 struct mt_memory {
 	gs_texrender_t *state[2]; // kept in turns: one read, one written
@@ -37,6 +41,14 @@ struct mt_memory {
 	float age;  // seconds since the memory started
 	bool fresh; // start again from the next picture
 	bool have;  // a memory exists
+	// how much changed and where: a halving chain from MT_SMALL_W x MT_SMALL_H down to 1x1, and the
+	// smoothed heart of the movement (1x1, kept in turns)
+	gs_texrender_t *small[MT_LEVELS];
+	gs_texrender_t *heart[2];
+	int hnow;
+	bool hhave; // the heart is known
+	// settings: ignore changes over most of the picture at once; fade far from the movement first
+	bool steady, far_first;
 };
 void mt_memory_init(struct mt_memory *m);
 void mt_memory_free(struct mt_memory *m);
@@ -44,6 +56,8 @@ void mt_memory_free(struct mt_memory *m);
 void mt_memory_step(struct mt_memory *m, gs_effect_t *e, gs_texture_t *pic, uint32_t w, uint32_t h, float dt, float fade,
 		    float sensitivity);
 gs_texture_t *mt_memory_texture(struct mt_memory *m);
+// before drawing with another technique of motion-trail.effect (OpenGL wants these set in every pass)
+void mt_memory_draw_values(gs_effect_t *e);
 
 // the filters (one file each)
 extern struct obs_source_info mt_dot_image;

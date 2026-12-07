@@ -8,7 +8,13 @@ uniform texture2d state;   // r: remembered brightness, g: movement, fading
 uniform float2 texel;      // one pixel, in texture units
 uniform float still;       // a change smaller than this is not movement
 uniform float follow;      // how quickly the remembered brightness follows the picture
-uniform float keep;        // how much movement is left after this frame (the fade)
+uniform float fade_k;      // 3 x seconds this frame / fade time: exp(-fade_k) of the movement is left
+uniform texture2d sums;    // 1x1: r the share of the picture that changed, gb where (weighted), from Change + halving
+uniform texture2d heart;   // 1x1: rg the heart of the movement (smoothed), b 1 once known
+uniform float steady;      // 1: a change over most of the picture at once (light, exposure) is not movement
+uniform float far_first;   // 1: movement fades fastest far from where the action is
+uniform float aspect;      // width / height
+uniform float heart_rate;  // how quickly the heart follows the movement this frame
 uniform float settled;     // 0 while the camera settles in: nothing counts as movement
 uniform float first;       // 1: start the memory from this frame
 uniform float lights;      // how strongly movement brightens
@@ -60,15 +66,87 @@ float soft_lum(float2 uv)
 		+ lum_at(uv + float2(0.0, o.y)) + lum_at(uv - float2(0.0, o.y))) / 6.0;
 }
 
+float moved_by(float l, float was)
+{
+	return clamp((abs(l - was) - still) * 0.3 / still, 0.0, 1.0);
+}
+
 float4 PSUpdate(VertData v_in) : TARGET
 {
 	float l = soft_lum(v_in.uv);
 	float4 s = state.Sample(exact, v_in.uv);
 	if (first > 0.5)
 		return float4(l, 0.0, 0.0, 1.0);
-	float moved = clamp((abs(l - s.r) - still) * 0.3 / still, 0.0, 1.0) * settled;
-	float mem = max(moved, s.g * keep);
-	return float4(lerp(s.r, l, follow), mem, moved, 1.0);
+	// most of the picture changing at once is the light or the camera's exposure: take the new brightness in
+	// without calling it movement
+	float gate = steady > 0.5 ? smoothstep(0.45, 0.7, sums.Sample(smp, float2(0.5, 0.5)).r) : 0.0;
+	float moved = moved_by(l, s.r) * settled * (1.0 - gate);
+	float rate = 1.0;
+	float4 hp = heart.Sample(smp, float2(0.5, 0.5));
+	if (far_first > 0.5 && hp.b > 0.5) {
+		// 0 at the heart of the movement .. 1 far from it: fades 10x slower there, 2.5x faster far away
+		float2 d = (v_in.uv - hp.rg) * float2(aspect, 1.0);
+		float far = saturate(length(d) / length(float2(aspect, 1.0)) * 1.6);
+		rate = 0.1 * pow(25.0, far);
+	}
+	float mem = max(moved, s.g * exp(-fade_k * rate));
+	return float4(lerp(s.r, l, lerp(follow, 1.0, gate)), mem, moved, 1.0);
+}
+
+// Change: a small picture of what changed (r), and where (g, b: r times the place), to be averaged down to 1x1
+float4 PSChange(VertData v_in) : TARGET
+{
+	float2 o = texel * 0.25;
+	float l = (lum_at(v_in.uv + float2(-o.x, -o.y)) + lum_at(v_in.uv + float2(o.x, -o.y))
+		+ lum_at(v_in.uv + float2(-o.x, o.y)) + lum_at(v_in.uv + o)) * 0.25;
+	float was = state.Sample(smp, v_in.uv).r;
+	float m = moved_by(l, was) > 0.15 ? 1.0 : 0.0;
+	return float4(m, m * v_in.uv.x, m * v_in.uv.y, 1.0);
+}
+
+// Half: drawn at half the size, one linear sample averages four (the halving chain down to 1x1)
+float4 PSHalf(VertData v_in) : TARGET
+{
+	return image.Sample(smp, v_in.uv);
+}
+
+// Heart: follows the middle of this frame's movement (from the 1x1 sums), kept where it was without movement
+float4 PSHeart(VertData v_in) : TARGET
+{
+	// (both are 1x1; reading at uv keeps uv in use, which OpenGL needs to draw at all)
+	float4 now = sums.Sample(smp, v_in.uv);
+	float4 was = first > 0.5 ? float4(0.0, 0.0, 0.0, 0.0) : state.Sample(smp, v_in.uv);
+	if (now.r < 0.002)
+		return was;
+	float2 at = now.gb / now.r;
+	return float4(was.b > 0.5 ? lerp(was.rg, at, heart_rate) : at, 1.0, 1.0);
+}
+
+technique Change
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSChange(v_in);
+	}
+}
+
+technique Half
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSHalf(v_in);
+	}
+}
+
+technique Heart
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSHeart(v_in);
+	}
 }
 
 float4 PSDraw(VertData v_in) : TARGET

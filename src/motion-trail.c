@@ -26,6 +26,8 @@ static void motion_update(void *data, obs_data_t *s)
 	struct motion *m = data;
 	m->fade = (float)obs_data_get_double(s, "fade");
 	m->sensitivity = (float)obs_data_get_double(s, "sensitivity");
+	m->mem.steady = obs_data_get_bool(s, "steady");
+	m->mem.far_first = obs_data_get_bool(s, "far_first");
 	m->lights = (float)obs_data_get_double(s, "lights");
 	m->only = obs_data_get_bool(s, "only_moving");
 	m->as_white = obs_data_get_int(s, "show") == 1;
@@ -113,6 +115,7 @@ static void motion_render(void *data, gs_effect_t *unused)
 	mt_setv4(e, "colour", &m->colour);
 	gs_blend_state_push();
 	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+	mt_memory_draw_values(e);
 	while (gs_effect_loop(e, "Draw"))
 		gs_draw_sprite(gs_texrender_get_texture(m->cur), 0, w, h);
 	gs_blend_state_pop();
@@ -135,6 +138,8 @@ static obs_properties_t *motion_properties(void *data)
 	obs_property_t *p = obs_properties_add_float_slider(props, "fade", obs_module_text("Fade"), 0.1, 60.0, 0.1);
 	obs_property_float_set_suffix(p, " s");
 	obs_properties_add_float_slider(props, "sensitivity", obs_module_text("Sensitivity"), 0.0, 1.0, 0.01);
+	obs_properties_add_bool(props, "steady", obs_module_text("Steady"));
+	obs_properties_add_bool(props, "far_first", obs_module_text("FarFirst"));
 	obs_properties_add_float_slider(props, "lights", obs_module_text("Lights"), 0.0, 1.0, 0.01);
 	p = obs_properties_add_list(props, "show", obs_module_text("Show"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, obs_module_text("Show.Picture"), 0);
@@ -157,6 +162,8 @@ static void motion_defaults(obs_data_t *s)
 	obs_data_set_default_bool(s, "only_moving", true);
 	obs_data_set_default_double(s, "fade", 5.0);
 	obs_data_set_default_double(s, "sensitivity", 0.5);
+	obs_data_set_default_bool(s, "steady", true);
+	obs_data_set_default_bool(s, "far_first", false);
 	obs_data_set_default_double(s, "lights", 0.3);
 	obs_data_set_default_int(s, "show", 0);
 	obs_data_set_default_int(s, "palette", 0);

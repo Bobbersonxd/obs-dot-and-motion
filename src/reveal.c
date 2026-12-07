@@ -46,6 +46,8 @@ static void reveal_update(void *data, obs_data_t *s)
 	struct reveal *r = data;
 	r->fade = (float)obs_data_get_double(s, "fade");
 	r->sensitivity = (float)obs_data_get_double(s, "sensitivity");
+	r->mem.steady = obs_data_get_bool(s, "steady");
+	r->mem.far_first = obs_data_get_bool(s, "far_first");
 	r->invert = obs_data_get_bool(s, "invert");
 	const char *name = obs_data_get_string(s, "source");
 	if (r->from_name && strcmp(r->from_name, name) == 0)
@@ -173,6 +175,7 @@ static void reveal_render(void *data, gs_effect_t *unused)
 	mt_setf(e, "invert", r->invert ? 1.0f : 0.0f);
 	gs_blend_state_push();
 	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+	mt_memory_draw_values(e);
 	while (gs_effect_loop(e, "Reveal"))
 		gs_draw_sprite(pic, 0, w, h);
 	gs_blend_state_pop();
@@ -204,6 +207,8 @@ static obs_properties_t *reveal_properties(void *data)
 	obs_property_t *f = obs_properties_add_float_slider(props, "fade", obs_module_text("Fade"), 0.1, 60.0, 0.1);
 	obs_property_float_set_suffix(f, " s");
 	obs_properties_add_float_slider(props, "sensitivity", obs_module_text("Sensitivity"), 0.0, 1.0, 0.01);
+	obs_properties_add_bool(props, "steady", obs_module_text("Steady"));
+	obs_properties_add_bool(props, "far_first", obs_module_text("FarFirst"));
 	obs_properties_add_bool(props, "invert", obs_module_text("Reveal.Invert"));
 	return props;
 }
@@ -213,6 +218,8 @@ static void reveal_defaults(obs_data_t *s)
 	obs_data_set_default_string(s, "source", "");
 	obs_data_set_default_double(s, "fade", 3.0);
 	obs_data_set_default_double(s, "sensitivity", 0.5);
+	obs_data_set_default_bool(s, "steady", true);
+	obs_data_set_default_bool(s, "far_first", false);
 	obs_data_set_default_bool(s, "invert", false);
 }
 
