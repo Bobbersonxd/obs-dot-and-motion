@@ -26,6 +26,8 @@ stack in any order.
 | **Strobe Poses** | Every so often, what is moving is frozen in place and left to fade: a wave of your arm leaves a fan of poses. |
 | **Heat Map** | Places where things move slowly warm up and glow, then cool down, showing the paths walked over a stream. |
 | **Pushable Dots** | The picture as dots that movement pushes aside like sand; they drift back into place. |
+| **Flying Dots** | Dots light up where things move, and each new one flies in from a nearby dot that is no longer needed. |
+| **Smoke** | Movement gives off smoke in its own colours, which rises, swirls and fades. |
 
 And one **scene transition**:
 
@@ -224,12 +226,42 @@ Motion Reveal is in use, even if it is in no scene.
 
 | Setting | What it does |
 |---|---|
-| Dot spacing, Dot size, Brighter dots are bigger | As in Dot Image. |
+| Dot spacing, Dot size, Brighter dots are bigger, Dot shape | As in Dot Image (every shape, text art included). |
 | How hard movement pushes | 0 = still dots; higher pushes them further (at most 2.5 dots from home). |
 | Dots drift back over | About how long a pushed dot takes to settle back into place. |
 | Colours, Between the dots | The picture's own colours, one colour or a palette; black or see-through between them. |
 
 Each dot keeps the colour of its home, so pushed dots look like sand being moved aside.
+
+### Flying Dots
+
+| Setting | What it does |
+|---|---|
+| Style | *Flow*: where something starts moving, a dot flies over from a nearby dot that is fading, so the dots follow the movement around. *Gather*: the still picture is made of dots too, and movement pulls them away from it. |
+| The picture fills back in after | Gather only: how long an emptied place waits before its dot comes back (0 = never). |
+| Dot spacing, Dot size, Brighter dots are bigger, Dot shape | As in Dot Image. |
+| Fade | How long a dot stays lit after the movement under it stops. |
+| How far a dot may fly | In dots. Further makes longer, more dramatic flights; with nothing in reach, a dot just appears. |
+| Flight time | 1 = about half a second for a short hop up to 1.6 s for the longest; 2 = twice as slow. |
+| Colours, Between the dots | The picture's own colours, one colour or a palette; see-through, black, or the picture darkened behind. |
+
+### Smoke
+
+| Setting | What it does |
+|---|---|
+| How much smoke movement gives off | 0 = none; higher makes thick smoke. |
+| Smoke fades over | Seconds. |
+| Rises at | Pixels per second; negative sinks. |
+| Swirls at, Size of the swirls | How fast and how big the curls are. |
+| Colours | The picture's own colours, one colour, or a palette (by how thick the smoke is). |
+| Show | Over the picture, or the smoke alone (see-through elsewhere). |
+
+### Only people (with Background Removal)
+
+To make the motion filters react only to people and not, say, a curtain or a screen behind you, put the free
+[Background Removal](https://github.com/royshil/obs-backgroundremoval) plugin's filter **first** on your
+camera, then the Dot and Motion filters after it. The removed background is see-through, and see-through
+areas never count as movement, so trails, poses, smoke and flying dots come only from you.
 
 ### Dot Transition
 
@@ -293,6 +325,9 @@ how much each pixel moved, fading slowly. A small copy of what changed is averag
 frame, which tells how much of the picture changed at once (for *Ignore sudden light changes*) and where the
 movement's middle is (for the far-first fade), without the picture ever leaving the graphics card.
 Pushable Dots keeps one pixel per dot (its offset and speed) and moves it like a spring each frame.
+Flying Dots reads a small picture (one pixel per dot: colour and movement) back from the graphics card a frame
+later, decides on the CPU which dot flies where, and draws the dots as squares with their shape cut out.
+Smoke moves last frame's smoke along a slowly changing swirl (the curl of moving noise) and adds the new.
 
 Dot Image's look is one OBS effect file, [`data/dotimage.effect`](data/dotimage.effect). For each pixel the
 shader works out which dot cell it is in, averages the picture under that cell, then decides whether the

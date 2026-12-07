@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+
+New:
+
+- **Flying Dots**: dots light up where things move, and each new one flies in from a nearby dot that is no
+  longer needed (*Flow*), or the still picture is made of dots that movement pulls away (*Gather*).
+- **Smoke**: movement gives off smoke that rises, swirls and fades.
+- **Pushable Dots** can use every Dot Image shape, text art included.
+- README: how to make the motion filters react only to people, with the Background Removal plugin.
+
 ## 0.4.0
 
 New:

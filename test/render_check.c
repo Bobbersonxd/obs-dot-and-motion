@@ -204,7 +204,7 @@ int main(int argc, char **argv)
 
 	obs_data_t *is = obs_data_create();
 	// a video file is played through the media source, which hands frames over the way a camera does
-	int video = strstr(argv[3], ".mp4") != NULL;
+	int video = strstr(argv[3], ".mp4") != NULL || strstr(argv[3], ".webm") != NULL;
 	if (video && !open_core("obs-ffmpeg"))
 		return fail("obs-ffmpeg module");
 	obs_data_set_string(is, video ? "local_file" : "file", argv[3]);
