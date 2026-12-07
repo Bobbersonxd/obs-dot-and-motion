@@ -195,6 +195,8 @@ Motion Reveal is in use, even if it is in no scene.
   a second copy of the camera, or above a background.
 - **Only dots, no background**: set *Between the dots* to green and add OBS's *Chroma Key* filter after
   Dot Image.
+- **Your photos as dots**: add OBS's own *Image Slide Show* source, point it at a folder of pictures (it has
+  its own settings for how long each picture stays and how it changes), then add Dot Image to it.
 - **Whole-scene looks**: putting the filter on a scene restyles everything in it at once, overlays included.
 - **Dots only where you move**: Motion Trail, then Dot Image with *Between the dots* see-through.
 - **A ghost over your normal camera**: put a second copy of the camera underneath the Motion Trail one.
