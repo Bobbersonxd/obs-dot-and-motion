@@ -36,8 +36,8 @@ static void *glow_create(obs_data_t *settings, obs_source_t *source)
 	g->effect = mt_load_effect("glow.effect");
 	obs_enter_graphics();
 	g->cur = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
-	g->ping = gs_texrender_create(GS_RGBA16F, GS_ZS_NONE);
-	g->pong = gs_texrender_create(GS_RGBA16F, GS_ZS_NONE);
+	g->ping = gs_texrender_create(GS_RGBA, GS_ZS_NONE); // (8 bits is plenty for a soft glow; half floats once drew nothing on macOS's software renderer)
+	g->pong = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
 	obs_leave_graphics();
 	glow_update(g, settings);
 	return g;
