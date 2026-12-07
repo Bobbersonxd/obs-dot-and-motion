@@ -1,24 +1,38 @@
 <p align="center">
-  <img src="docs/images/header.png" alt="Dot Image: turn anything in OBS into dots" width="100%">
+  <img src="docs/images/header.png" alt="Dot and Motion: dots, movement and neon looks for OBS" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Bobbersonxd/obs-dot-image/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Bobbersonxd/obs-dot-image?label=download&color=white&labelColor=111"></a>
-  <a href="https://github.com/Bobbersonxd/obs-dot-image/actions/workflows/build.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Bobbersonxd/obs-dot-image/build.yml?labelColor=111"></a>
+  <a href="https://github.com/Bobbersonxd/obs-dot-and-motion/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Bobbersonxd/obs-dot-and-motion?label=download&color=white&labelColor=111"></a>
+  <a href="https://github.com/Bobbersonxd/obs-dot-and-motion/actions/workflows/build.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Bobbersonxd/obs-dot-and-motion/build.yml?labelColor=111"></a>
   <img alt="OBS 31 or newer" src="https://img.shields.io/badge/OBS-31%2B-white?labelColor=111">
   <img alt="Windows, macOS, Linux" src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-white?labelColor=111">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-white?labelColor=111"></a>
 </p>
 
-**Dot Image** is a free filter for [OBS Studio](https://obsproject.com) that redraws your webcam, a game, a
-window or a whole scene as a grid of dots, live, on the graphics card. Halftone print, LED wall, terminal
-text art, thermal camera: pick a look, drop it on a source, done.
+**Dot and Motion** is a free set of filters for [OBS Studio](https://obsproject.com) for dots, movement and
+neon looks. They run live on the graphics card, on your webcam, a game, a window or a whole scene, and they
+stack in any order.
+
+| Filter | What it does |
+|---|---|
+| **Dot Image** | Redraws the picture as a grid of dots: halftone print, LED wall, text art, thermal camera. |
+| **Motion Trail** | Keeps only what moves. Still parts become see-through; what moved fades slowly, leaving a trail. |
+| **Glow** | A soft neon bloom around the bright parts. |
+| **Echo** | Feeds the picture back into itself: movement leaves copies that grow, turn or drift as they fade. |
+| **Outline** | Neon lines along the edges of things, in one colour, a palette, or a rainbow by direction. |
+| **Colour Map** | Repaints the picture with a palette (Neon, Thermal, Duotone, Terminal, Matrix, Amber). |
+| **Motion Reveal** | Shows a source only where *another* source moves: wave at your webcam and a background shows through. |
+
+Stacks to start with, on a webcam:
+- **Motion Trail** (Colours: Neon) → **Dot Image** (Between the dots: see-through): only what moves, in dots.
+- **Motion Trail** (Colours: Neon) → **Echo** (Echoes go: behind) → **Glow**: neon streaks.
 
 <p align="center">
   <img src="docs/images/before-after.png" alt="A portrait before and after the Dot Image filter" width="720">
 </p>
 
-## Looks
+## Dot Image looks
 
 <p align="center">
   <img src="docs/images/looks.png" alt="Six looks: circles, colour from the picture, text art, inverted print, hexagons with a thermal palette, stars with neon and scanlines" width="100%">
@@ -39,16 +53,19 @@ Every picture on this page was drawn by the plugin itself.
 
 ## Install
 
+> **Had Dot Image 0.2.0 or older?** Delete its `dotimage-obs` folder (or `dotimage-obs.plugin`) from the
+> plugins folder first. Dot and Motion contains the same Dot Image filter, and two copies would clash.
+
 Download the file for your system from the
-[latest release](https://github.com/Bobbersonxd/obs-dot-image/releases/latest), then:
+[latest release](https://github.com/Bobbersonxd/obs-dot-and-motion/releases/latest), then:
 
 <details open>
 <summary><b>Windows</b></summary>
 
-1. Unzip `dotimage-obs-…-windows-x64.zip`.
-2. Move the `dotimage-obs` folder into `C:\ProgramData\obs-studio\plugins`
+1. Unzip `dot-and-motion-…-windows-x64.zip`.
+2. Move the `dot-and-motion` folder into `C:\ProgramData\obs-studio\plugins`
    (create the `plugins` folder if it isn't there).
-   You should end up with `C:\ProgramData\obs-studio\plugins\dotimage-obs\bin\64bit\dotimage-obs.dll`.
+   You should end up with `C:\ProgramData\obs-studio\plugins\dot-and-motion\bin\64bit\dot-and-motion.dll`.
 3. Restart OBS.
 
 </details>
@@ -56,14 +73,14 @@ Download the file for your system from the
 <details open>
 <summary><b>macOS</b> (Apple silicon and Intel)</summary>
 
-1. Unzip `dotimage-obs-…-macos-universal.zip`.
-2. Move `dotimage-obs.plugin` into `~/Library/Application Support/obs-studio/plugins`
+1. Unzip `dot-and-motion-…-macos-universal.zip`.
+2. Move `dot-and-motion.plugin` into `~/Library/Application Support/obs-studio/plugins`
    (in Finder: Go > Go to Folder…, paste that path; create `plugins` if it isn't there).
 3. The plugin isn't signed by Apple yet, so macOS may block it. If OBS doesn't list Dot Image, run this
    once in Terminal, then restart OBS:
 
    ```bash
-   xattr -dr com.apple.quarantine ~/Library/Application\ Support/obs-studio/plugins/dotimage-obs.plugin
+   xattr -dr com.apple.quarantine ~/Library/Application\ Support/obs-studio/plugins/dot-and-motion.plugin
    ```
 
 </details>
@@ -75,10 +92,10 @@ Download the file for your system from the
 
    ```bash
    mkdir -p ~/.config/obs-studio/plugins
-   tar -xzf dotimage-obs-*-linux-x86_64.tar.gz -C ~/.config/obs-studio/plugins
+   tar -xzf dot-and-motion-*-linux-x86_64.tar.gz -C ~/.config/obs-studio/plugins
    ```
 
-   You should now have `~/.config/obs-studio/plugins/dotimage-obs/bin/64bit/dotimage-obs.so`.
+   You should now have `~/.config/obs-studio/plugins/dot-and-motion/bin/64bit/dot-and-motion.so`.
 2. Restart OBS.
 
 Flatpak OBS: use `~/.var/app/com.obsproject.Studio/config/obs-studio/plugins` instead (not tested yet;
@@ -92,13 +109,14 @@ Needs OBS 31 or newer on Windows and macOS, OBS 30 or newer on Linux.
 
 1. In **Sources**, right-click the thing you want in dots (your webcam, say) and choose **Filters**.
    To turn a whole scene into dots, right-click the scene in **Scenes** instead.
-2. Under **Effect Filters** (the lower list), click **+** and pick **Dot Image**.
-3. Change the settings on the right; the preview updates as you go.
+2. Under **Effect Filters** (the lower list), click **+** and pick one of the filters above.
+3. Change the settings on the right; the preview updates as you go. Add more filters the same way and drag
+   them to change the order: each works on what the ones above it made.
 
 > The filter needs a picture to work on. If you see nothing, check that the source itself shows something
 > with the filter switched off (the eye icon in the Filters window).
 
-### Settings
+### Dot Image
 
 | Setting | What it does |
 |---|---|
@@ -114,6 +132,62 @@ Needs OBS 31 or newer on Windows and macOS, OBS 30 or newer on Linux.
 | Scanlines | Darkens every third pixel row, like an old monitor. |
 | Shimmer | Dots swell and shrink in slow waves. |
 
+### Motion Trail
+
+Move about: only what moves shows, then fades.
+
+| Setting | What it does |
+|---|---|
+| Only what moves | On: still parts are see-through. Off: the whole picture shows and movement just glows. |
+| How slowly movement fades | About how long something that moved stays on screen, in seconds. |
+| How easily movement is noticed | Higher catches small movements; too high and a dim camera's grain starts to count. |
+| Movement brightens | How much brighter moving parts are drawn. |
+| Show the movement as | The picture's own colours, or plain white (handy as a mask). |
+| Colours | From the picture, one colour of your choice, or a palette: Thermal, Neon, Duotone, Terminal, Matrix, Amber. |
+| Colour by | *Age of the movement*: fresh movement is the palette's brightest colour and the trail fades down through it. *Brightness*: brighter parts of the picture take the brighter colours. |
+
+### Glow
+
+| Setting | What it does |
+|---|---|
+| Strength | How bright the glow is. |
+| Size | How far it spreads, in pixels. |
+| Only parts brighter than | Lower makes more of the picture glow. |
+| Tint | Multiplies the glow's colour; white keeps the picture's own. |
+
+### Echo
+
+| Setting | What it does |
+|---|---|
+| How long echoes last | Seconds until a copy has faded. |
+| Echoes grow / turn | Per second: grow makes a tunnel, a negative value shrinks into the middle. |
+| Echoes drift towards, Drift speed | A direction (0 right, 90 up) and a speed, for streaks. |
+| Echoes go | *Over the picture*: the brighter wins (for a full camera picture). *Behind the picture*: only shows where it is see-through (best after Motion Trail). |
+
+### Outline
+
+| Setting | What it does |
+|---|---|
+| Thickness | How thick the lines are. |
+| How faint an edge still counts | Higher draws more, fainter lines. |
+| Colours | One colour, Rainbow (by the edge's direction), or a palette. |
+| Behind the lines | Nothing (see-through), the picture, or the picture darkened. |
+
+### Colour Map
+
+| Setting | What it does |
+|---|---|
+| Colours | A palette, or one colour; dark parts take the dark end. |
+| How much | Mixes the palette with the picture's own colours. |
+| Contrast, Reverse | Stretch the brightness first; reverse the palette. |
+
+### Motion Reveal
+
+Put it on the source to reveal (a picture, a video, a scene), then pick the source whose movement to use
+(your webcam) in *Show this only where this moves*. *Fade* and *Sensitivity* work as in Motion Trail;
+*The other way round* shows it where things keep still instead. The source you pick is switched on while
+Motion Reveal is in use, even if it is in no scene.
+
 ### Tips
 
 - **Shapes need room.** Stars, rings and text art read best with a spacing of 14 or more.
@@ -122,6 +196,10 @@ Needs OBS 31 or newer on Windows and macOS, OBS 30 or newer on Linux.
 - **Only dots, no background**: set *Between the dots* to green and add OBS's *Chroma Key* filter after
   Dot Image.
 - **Whole-scene looks**: putting the filter on a scene restyles everything in it at once, overlays included.
+- **Dots only where you move**: Motion Trail, then Dot Image with *Between the dots* see-through.
+- **A ghost over your normal camera**: put a second copy of the camera underneath the Motion Trail one.
+- A camera that keeps adjusting its own brightness can make Motion Trail flash up for a moment: lock the
+  exposure in the camera's settings if it happens a lot.
 
 ## Build from source
 
@@ -129,12 +207,12 @@ Needs OBS 31 or newer on Windows and macOS, OBS 30 or newer on Linux.
 included in the `obs-studio` package on Arch).
 
 ```bash
-git clone https://github.com/Bobbersonxd/obs-dot-image.git
-cd obs-dot-image
+git clone https://github.com/Bobbersonxd/obs-dot-and-motion.git
+cd obs-dot-and-motion
 ./install.sh
 ```
 
-`install.sh` builds the plugin and copies it into `~/.config/obs-studio/plugins/dotimage-obs`.
+`install.sh` builds the plugin and copies it into `~/.config/obs-studio/plugins/dot-and-motion`.
 Set `OBS_PLUGINS` to install somewhere else.
 
 **Windows** (Visual Studio 2022) and **macOS** (Xcode 16): the build uses
@@ -146,12 +224,18 @@ cmake --preset windows-x64      # or: cmake --preset macos
 cmake --build build_x64 --config Release      # or: build_macos
 ```
 
-Every push is built and checked on all three systems by GitHub Actions: the filter is loaded into a real
-copy of OBS and has to draw a picture (Direct3D 11 on Windows, OpenGL on macOS and Linux).
+Every push is built and checked on all three systems by GitHub Actions: the filters are loaded into a real
+copy of OBS and have to draw (Direct3D 11 on Windows, OpenGL on macOS and Linux). Motion Trail and Motion
+Reveal must leave still parts see-through on `test/moving.mp4`; the others must really change `test/still.png`.
 
 ### How it works
 
-The whole look is one OBS effect file, [`data/dotimage.effect`](data/dotimage.effect). For each pixel the
+Each filter is one C file in [`src/`](src) and one effect file in [`data/`](data); they share the palettes
+([`data/mt-palettes.effect`](data/mt-palettes.effect)) and helpers ([`src/common.c`](src/common.c)).
+Motion Trail and Motion Reveal keep a per-pixel memory on the graphics card (half-float, two textures used
+in turns) of how much each pixel moved, fading slowly.
+
+Dot Image's look is one OBS effect file, [`data/dotimage.effect`](data/dotimage.effect). For each pixel the
 shader works out which dot cell it is in, averages the picture under that cell, then decides whether the
 pixel is inside the dot's shape at the size that brightness asks for. The C side
 ([`src/dotimage-filter.c`](src/dotimage-filter.c)) only registers the filter, builds the settings panel and
@@ -164,8 +248,8 @@ in the list in the C file. Pull requests welcome.
 
 - Signed macOS build, so no Terminal step is needed
 - Presets you can save and switch with a hotkey
-- People-aware effects (dots only on you, outlines, trails), brought over from the
-  Dot Image desktop app
+- People-aware effects (dots only on you), brought over from the Dot Image desktop app
+- Sound Pulse (filters reacting to music) and Sparks (particles flying off movement)
 - Animated transitions between looks
 
 Ideas welcome: open an issue with the *Idea for a look* template.

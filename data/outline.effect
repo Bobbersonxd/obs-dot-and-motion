@@ -1,0 +1,74 @@
+// Outline: neon lines along the edges of things (where the brightness or the see-through shape changes).
+
+#include "mt-palettes.effect"
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 texel;      // one pixel, in texture units
+uniform float thickness;   // how far apart the edge is measured, in pixels
+uniform float edge;        // how strong a change has to be to count as an edge
+uniform float palette_id;  // 0: one colour, 1..6: a palette (by how strong the edge is), 7: rainbow by direction
+uniform float4 colour;
+uniform float background;  // 0: see-through, 1: the picture, 2: the picture darkened
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float v_at(float2 uv)
+{
+	float4 c = image.Sample(smp, uv);
+	return dot(c.rgb, float3(0.2126, 0.7152, 0.0722)) * 0.75 + c.a * 0.25;
+}
+
+float4 PSDraw(VertData v_in) : TARGET
+{
+	float2 o = texel * thickness;
+	float tl = v_at(v_in.uv + float2(-o.x, -o.y));
+	float t  = v_at(v_in.uv + float2(0.0, -o.y));
+	float tr = v_at(v_in.uv + float2(o.x, -o.y));
+	float l  = v_at(v_in.uv + float2(-o.x, 0.0));
+	float r  = v_at(v_in.uv + float2(o.x, 0.0));
+	float bl = v_at(v_in.uv + float2(-o.x, o.y));
+	float b  = v_at(v_in.uv + float2(0.0, o.y));
+	float br = v_at(v_in.uv + float2(o.x, o.y));
+	float gx = (tr + 2.0 * r + br) - (tl + 2.0 * l + bl);
+	float gy = (bl + 2.0 * b + br) - (tl + 2.0 * t + tr);
+	float mag = sqrt(gx * gx + gy * gy);
+	float e = saturate((mag - edge) / edge);
+
+	float3 col = colour.rgb;
+	if (palette_id > 6.5)
+		col = mt_rainbow(atan2(gy, gx) / 6.2831853 + 0.5);
+	else if (palette_id > 0.5)
+		col = mt_palette(0.35 + 0.65 * e, palette_id);
+
+	float4 c = image.Sample(smp, v_in.uv);
+	float4 bg = background < 0.5 ? float4(0.0, 0.0, 0.0, 0.0) : (background < 1.5 ? c : float4(c.rgb * 0.3, c.a));
+	// alpha multiplied in, as OBS expects
+	return float4(col * e, e) + bg * (1.0 - e);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSDraw(v_in);
+	}
+}

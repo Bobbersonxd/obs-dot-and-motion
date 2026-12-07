@@ -1,0 +1,76 @@
+// Echo: feeds the picture back into itself, so movement leaves copies that drift, zoom or spin as they fade.
+// Update makes the next memory from the picture and the last memory (moved a little); Draw shows the memory.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;  // the picture now
+uniform texture2d state;  // the memory: the last result
+uniform float2 size;      // the picture's size in pixels
+uniform float zoom;       // how much bigger the old copies get this frame (1: the same)
+uniform float angle;      // how far they turn this frame, in radians
+uniform float2 shift;     // how far they drift this frame, in pixels
+uniform float keep;       // how much of them is left after this frame (the fade)
+uniform float behind;     // 1: echoes go behind the picture; 0: the brighter wins
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+sampler_state exact {
+	Filter   = Point;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float4 PSUpdate(VertData v_in) : TARGET
+{
+	float4 cur = image.Sample(exact, v_in.uv);
+	// where this pixel was last frame: undo the drift, the turn and the zoom (around the middle)
+	float2 p = (v_in.uv - 0.5) * size;
+	float c = cos(angle);
+	float s = sin(angle);
+	float2 q = float2(c * p.x + s * p.y, -s * p.x + c * p.y) / zoom - shift;
+	float2 uv = q / size + 0.5;
+	float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
+	float4 old = state.Sample(smp, uv) * keep * inside;
+	if (behind > 0.5)
+		return cur + old * (1.0 - cur.a);
+	return max(cur, old);
+}
+
+float4 PSDraw(VertData v_in) : TARGET
+{
+	return state.Sample(exact, v_in.uv);
+}
+
+technique Update
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSUpdate(v_in);
+	}
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSDraw(v_in);
+	}
+}

@@ -1,12 +1,17 @@
-// Windowless check: starts OBS's engine (no window, no sound), loads the plugin, puts the Dot Image
-// filter on a picture and saves the result as raw RGBA.
+// Windowless check: starts OBS's engine (no window, no sound), loads the plugin, puts the Motion Trail
+// filters on a picture or video and saves the result as raw RGBA.
 // render-check <plugin.so> <plugin data dir> <picture or .mp4> <out.rgba> [filter settings as JSON]
 // Build: cmake --build build --target render-check
 // Linux needs an X display (OBS's EGL graphics, no window is opened). Where OBS's own modules live differs per
 // system; set these when the defaults (Arch Linux paths) are wrong:
-//   DOTIMAGE_GRAPHICS   graphics module: libobs-opengl or libobs-d3d11
-//   DOTIMAGE_CORE_BIN   folder holding image-source (and obs-ffmpeg) module files
-//   DOTIMAGE_CORE_DATA  folder holding their data folders
+//   CHECK_GRAPHICS   graphics module: libobs-opengl or libobs-d3d11
+//   CHECK_CORE_BIN   folder holding image-source (and obs-ffmpeg) module files
+//   CHECK_CORE_DATA  folder holding their data folders
+//   CHECK_CHAIN        filters to put on, in order (default: dotimage_filter); each gets the same settings JSON
+//   CHECK_RUN_MS     keep drawing for this long before the saved frame (for filters that remember, like Motion)
+//   CHECK_EXPECT     "motion": the still parts must come out see-through and the moving part must not;
+//                     "changed": the result must differ clearly from the picture with no filters
+//   CHECK_SECOND     a video to play as a second source called "mover" (for Motion Reveal's "source")
 // It fails (exit 1) if the result is empty or all one colour.
 #include <obs.h>
 #include <util/platform.h>
@@ -14,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <util/bmem.h>
 #ifdef __linux__
 #include <obs-nix-platform.h>
 #include <X11/Xlib.h>
@@ -36,18 +42,18 @@ static const char *env_or(const char *name, const char *fallback)
 	return v && *v ? v : fallback;
 }
 
-// opens one of OBS's own modules (image-source, obs-ffmpeg) from DOTIMAGE_CORE_BIN / DOTIMAGE_CORE_DATA
+// opens one of OBS's own modules (image-source, obs-ffmpeg) from CHECK_CORE_BIN / CHECK_CORE_DATA
 static bool open_core(const char *name)
 {
 	struct dstr bin = {0}, data = {0};
 #ifdef __APPLE__
 	// macOS modules are bundles: the code and the data both live inside <name>.plugin
-	const char *dir = env_or("DOTIMAGE_CORE_BIN", "/Applications/OBS.app/Contents/PlugIns");
+	const char *dir = env_or("CHECK_CORE_BIN", "/Applications/OBS.app/Contents/PlugIns");
 	dstr_printf(&bin, "%s/%s.plugin/Contents/MacOS/%s", dir, name, name);
 	dstr_printf(&data, "%s/%s.plugin/Contents/Resources", dir, name);
 #else
-	dstr_printf(&bin, "%s/%s%s", env_or("DOTIMAGE_CORE_BIN", "/usr/lib/obs-modules/core"), name, MOD_EXT);
-	dstr_printf(&data, "%s/%s", env_or("DOTIMAGE_CORE_DATA", "/usr/share/obs/obs-modules/core"), name);
+	dstr_printf(&bin, "%s/%s%s", env_or("CHECK_CORE_BIN", "/usr/lib/obs-modules/core"), name, MOD_EXT);
+	dstr_printf(&data, "%s/%s", env_or("CHECK_CORE_DATA", "/usr/share/obs/obs-modules/core"), name);
 #endif
 	obs_module_t *m = NULL;
 	bool ok = obs_open_module(&m, bin.array, data.array) == MODULE_SUCCESS && obs_init_module(m);
@@ -64,10 +70,53 @@ static int fail(const char *what)
 	return 1;
 }
 
+// draws the source once a video frame for `run_ms` (filters that remember need to see it change) and reads
+// the last result back as RGBA rows (bfree it)
+static bool draw(obs_source_t *src, uint32_t w, uint32_t h, int run_ms, uint8_t **out)
+{
+	obs_enter_graphics();
+	gs_texrender_t *tr = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+	obs_leave_graphics();
+	for (int t = 0;; t += 33) {
+		obs_enter_graphics();
+		gs_texrender_reset(tr);
+		bool began = gs_texrender_begin(tr, w, h);
+		if (began) {
+			struct vec4 clear = {0};
+			gs_clear(GS_CLEAR_COLOR, &clear, 0.0f, 0);
+			gs_ortho(0.0f, (float)w, 0.0f, (float)h, -100.0f, 100.0f);
+			obs_source_video_render(src);
+			gs_texrender_end(tr);
+		}
+		obs_leave_graphics();
+		if (!began)
+			return false;
+		if (t >= run_ms)
+			break;
+		os_sleep_ms(33);
+	}
+	obs_enter_graphics();
+	gs_stagesurf_t *stage = gs_stagesurface_create(w, h, GS_RGBA);
+	gs_stage_texture(stage, gs_texrender_get_texture(tr));
+	uint8_t *px;
+	uint32_t line;
+	bool ok = gs_stagesurface_map(stage, &px, &line);
+	if (ok) {
+		*out = bmalloc((size_t)w * h * 4);
+		for (uint32_t y = 0; y < h; y++)
+			memcpy(*out + (size_t)y * w * 4, px + (size_t)y * line, (size_t)w * 4);
+		gs_stagesurface_unmap(stage);
+	}
+	gs_stagesurface_destroy(stage);
+	gs_texrender_destroy(tr);
+	obs_leave_graphics();
+	return ok;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc < 5)
-		return fail("usage: render-check plugin.so datadir picture out.rgba [json]");
+		return fail("usage: render-check plugin.so datadir video out.rgba [json]");
 #ifdef __linux__
 	Display *dpy = XOpenDisplay(NULL);
 	if (!dpy)
@@ -78,7 +127,7 @@ int main(int argc, char **argv)
 	if (!obs_startup("en-US", NULL, NULL))
 		return fail("obs_startup");
 	struct obs_video_info ovi = {
-		.graphics_module = env_or("DOTIMAGE_GRAPHICS", DEF_GRAPHICS),
+		.graphics_module = env_or("CHECK_GRAPHICS", DEF_GRAPHICS),
 		.fps_num = 30, .fps_den = 1,
 		.base_width = 1280, .base_height = 720,
 		.output_width = 1280, .output_height = 720,
@@ -94,7 +143,7 @@ int main(int argc, char **argv)
 	if (!open_core("image-source"))
 		return fail("image-source module");
 	if (obs_open_module(&mod, argv[1], argv[2]) != MODULE_SUCCESS || !obs_init_module(mod))
-		return fail("the Dot Image module did not load");
+		return fail("the plugin did not load");
 
 	obs_data_t *is = obs_data_create();
 	// a video file is played through the media source, which hands frames over the way a camera does
@@ -105,65 +154,94 @@ int main(int argc, char **argv)
 	obs_data_set_bool(is, "is_local_file", true);
 	obs_data_set_bool(is, "looping", true);
 	obs_source_t *src = obs_source_create(video ? "ffmpeg_source" : "image_source", "picture", is, NULL);
-	if (video) obs_source_inc_showing(src), obs_source_inc_active(src);
+	// shown, as in a scene (filters hear about it too, and a video plays)
+	obs_source_inc_showing(src);
+	obs_source_inc_active(src);
+	obs_source_t *mover = NULL;
+	if (*env_or("CHECK_SECOND", "")) {
+		if (!video && !open_core("obs-ffmpeg"))
+			return fail("obs-ffmpeg module");
+		video = 1;
+		obs_data_t *ms = obs_data_create();
+		obs_data_set_string(ms, "local_file", env_or("CHECK_SECOND", ""));
+		obs_data_set_bool(ms, "is_local_file", true);
+		obs_data_set_bool(ms, "looping", true);
+		mover = obs_source_create("ffmpeg_source", "mover", ms, NULL);
+		obs_data_release(ms);
+		if (!mover)
+			return fail("could not create the second source");
+	}
 	obs_data_t *fs = argc > 5 ? obs_data_create_from_json(argv[5]) : obs_data_create();
 	if (!fs)
 		return fail("bad settings JSON");
-	obs_source_t *filter = obs_source_create_private("dotimage_filter", "dots", fs);
-	if (!src || !filter)
+	obs_source_t *filters[8] = {0};
+	int nf = 0;
+	char chain[256];
+	snprintf(chain, sizeof(chain), "%s", env_or("CHECK_CHAIN", "dotimage_filter"));
+	for (char *id = strtok(chain, ","); id && nf < 8; id = strtok(NULL, ",")) {
+		filters[nf] = obs_source_create_private(id, id, fs);
+		if (!filters[nf])
+			return fail("could not create a filter");
+		obs_source_filter_add(src, filters[nf++]);
+	}
+	if (!src || !nf)
 		return fail("could not create the source or the filter");
-	obs_source_filter_add(src, filter);
 	os_sleep_ms(video ? 1500 : 400); // a few ticks of the video thread
 
 	uint32_t w = obs_source_get_width(src), h = obs_source_get_height(src);
 	if (!w || !h)
 		return fail("the picture did not load");
 
-	obs_enter_graphics();
-	gs_texrender_t *tr = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
-	if (!gs_texrender_begin(tr, w, h))
-		return fail("texrender");
-	struct vec4 clear = {0};
-	gs_clear(GS_CLEAR_COLOR, &clear, 0.0f, 0);
-	gs_ortho(0.0f, (float)w, 0.0f, (float)h, -100.0f, 100.0f);
-	obs_source_video_render(src);
-	gs_texrender_end(tr);
-	gs_stagesurf_t *stage = gs_stagesurface_create(w, h, GS_RGBA);
-	gs_stage_texture(stage, gs_texrender_get_texture(tr));
-	uint8_t *px;
-	uint32_t line;
-	int ok = gs_stagesurface_map(stage, &px, &line);
-	uint64_t seen = 0, lo = 255 * 3, hi = 0;
-	if (ok) {
-		FILE *f = fopen(argv[4], "wb");
-		for (uint32_t y = 0; y < h; y++) {
-			const uint8_t *row = px + (size_t)y * line;
-			if (f)
-				fwrite(row, 4, w, f);
-			for (uint32_t x = 0; x < w; x++) {
-				const uint8_t *p = row + x * 4;
-				uint64_t b = (uint64_t)p[0] + p[1] + p[2];
-				seen += p[3] > 0;
-				lo = b < lo ? b : lo;
-				hi = b > hi ? b : hi;
-			}
-		}
-		if (f)
-			fclose(f);
-		gs_stagesurface_unmap(stage);
-	}
-	gs_stagesurface_destroy(stage);
-	gs_texrender_destroy(tr);
-	obs_leave_graphics();
-	if (!ok)
+	uint8_t *out = NULL;
+	if (!draw(src, w, h, atoi(env_or("CHECK_RUN_MS", "0")), &out))
 		return fail("reading the result back");
+	FILE *f = fopen(argv[4], "wb");
+	if (f) {
+		fwrite(out, 4, (size_t)w * h, f);
+		fclose(f);
+	}
+	uint64_t seen = 0, lo = 255 * 3, hi = 0;
+	for (size_t i = 0; i < (size_t)w * h; i++) {
+		const uint8_t *p = out + i * 4;
+		uint64_t b = (uint64_t)p[0] + p[1] + p[2];
+		seen += p[3] > 0;
+		lo = b < lo ? b : lo;
+		hi = b > hi ? b : hi;
+	}
 
-	// dots on a black backdrop: something must be drawn, and not all one colour
+
+	// something must be drawn, and not all one colour
 	if (!seen || hi - lo < 60)
 		return fail("the result is empty or flat");
+	// motion: most of a still picture with one thing moving must be see-through, but not all of it
+	if (strcmp(env_or("CHECK_EXPECT", ""), "motion") == 0) {
+		double share = (double)seen / ((double)w * h);
+		printf("motion: %.2f%% of the picture shows\n", share * 100.0);
+		if (share > 0.5 || share < 0.002)
+			return fail("motion: the still parts did not go see-through, or nothing moving showed");
+	}
+	// changed: the filters must really have done something (a shader that did not load lets the picture through)
+	if (strcmp(env_or("CHECK_EXPECT", ""), "changed") == 0) {
+		for (int i = 0; i < nf; i++)
+			obs_source_filter_remove(src, filters[i]);
+		uint8_t *plain = NULL;
+		if (!draw(src, w, h, 0, &plain))
+			return fail("reading the plain picture back");
+		double diff = 0.0;
+		for (size_t i = 0; i < (size_t)w * h * 4; i++)
+			diff += abs((int)out[i] - (int)plain[i]);
+		diff /= (double)w * h * 4;
+		printf("changed: %.1f on average (of 255)\n", diff);
+		bfree(plain);
+		if (diff < 4.0)
+			return fail("changed: the filters left the picture (almost) as it was");
+	}
+	bfree(out);
 	printf("OK %ux%u (brightness range %llu..%llu)\n", w, h, (unsigned long long)lo, (unsigned long long)hi);
+	obs_source_release(mover);
 	obs_source_release(src);
-	obs_source_release(filter);
+	for (int i = 0; i < nf; i++)
+		obs_source_release(filters[i]);
 	obs_data_release(is);
 	obs_data_release(fs);
 	obs_shutdown();

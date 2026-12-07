@@ -1,0 +1,55 @@
+// Shared by Dot and Motion's filters: loading shaders, taking the source's picture, frame timing,
+// the palette list, and the motion memory (Motion Trail and Motion Reveal both notice movement the same way).
+#pragma once
+#include <obs-module.h>
+#include <graphics/vec2.h>
+#include <graphics/vec4.h>
+
+#ifndef DAM_VERSION
+#define DAM_VERSION "dev"
+#endif
+
+gs_effect_t *mt_load_effect(const char *file);
+void mt_setf(gs_effect_t *e, const char *name, float v);
+void mt_setv2(gs_effect_t *e, const char *name, float x, float y);
+void mt_setv4(gs_effect_t *e, const char *name, const struct vec4 *v);
+void mt_settex(gs_effect_t *e, const char *name, gs_texture_t *t);
+
+// the size the filter is drawn at (0 when there is nothing to draw)
+bool mt_target_size(obs_source_t *ctx, uint32_t *w, uint32_t *h);
+// the source as it comes (everything before this filter), into `tr`
+bool mt_take_picture(obs_source_t *ctx, gs_texrender_t *tr, uint32_t w, uint32_t h);
+// draws `e`'s technique over the whole of `tr` (blend: replace)
+bool mt_draw_into(gs_texrender_t *tr, uint32_t w, uint32_t h, gs_effect_t *e, const char *technique, gs_texture_t *t);
+
+// OBS may draw a source several times a frame (preview, program, projectors): true only the first time in
+// each video frame, with the seconds since the last one in *dt (0 the first time, at most half a second)
+bool mt_new_frame(uint64_t *last, float *dt);
+
+// Palettes: "Colours" lists. The shader's palette ids are 1..6 (Thermal .. Amber), in mt-palettes.effect.
+#define MT_PALETTES 6
+void mt_add_palettes(obs_property_t *list, int first_value);
+
+// Motion memory, per pixel: r the brightness the picture had, g how much it moved (fading slowly).
+struct mt_memory {
+	gs_texrender_t *state[2]; // kept in turns: one read, one written
+	int now;
+	float age;  // seconds since the memory started
+	bool fresh; // start again from the next picture
+	bool have;  // a memory exists
+};
+void mt_memory_init(struct mt_memory *m);
+void mt_memory_free(struct mt_memory *m);
+// one step with the picture `pic`, using the effect's "Update" technique (motion-trail.effect)
+void mt_memory_step(struct mt_memory *m, gs_effect_t *e, gs_texture_t *pic, uint32_t w, uint32_t h, float dt, float fade,
+		    float sensitivity);
+gs_texture_t *mt_memory_texture(struct mt_memory *m);
+
+// the filters (one file each)
+extern struct obs_source_info mt_dot_image;
+extern struct obs_source_info mt_motion_trail;
+extern struct obs_source_info mt_glow;
+extern struct obs_source_info mt_colour_map;
+extern struct obs_source_info mt_echo;
+extern struct obs_source_info mt_outline;
+extern struct obs_source_info mt_reveal;

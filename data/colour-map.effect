@@ -1,0 +1,51 @@
+// Colour Map: repaints the picture with a palette, by brightness (dark parts take the dark end).
+
+#include "mt-palettes.effect"
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float palette_id;  // 0: one colour, 1..6: a palette
+uniform float4 colour;
+uniform float amount;      // 0: the picture as it was, 1: all palette
+uniform float contrast;    // stretches the brightness before it picks a colour
+uniform float reverse;     // 1: bright parts take the dark end
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float4 PSDraw(VertData v_in) : TARGET
+{
+	float4 c = image.Sample(smp, v_in.uv);
+	float a = c.a;
+	float3 rgb = a > 0.0001 ? c.rgb / a : float3(0.0, 0.0, 0.0);
+	float t = saturate((dot(rgb, float3(0.2126, 0.7152, 0.0722)) - 0.5) * contrast + 0.5);
+	if (reverse > 0.5)
+		t = 1.0 - t;
+	float3 col = palette_id < 0.5 ? colour.rgb * t : mt_palette(t, palette_id);
+	return float4(lerp(rgb, col, amount) * a, a);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSDraw(v_in);
+	}
+}

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0
+
+**Dot Image is now Dot and Motion**: the same Dot Image filter (your saved settings still work), plus six new
+filters that stack with it in any order:
+
+- **Motion Trail**: keeps only what moves, fading slowly, in the picture's colours, one colour or a palette
+  (coloured by how fresh the movement is, or by brightness).
+- **Glow**: a soft neon bloom around the bright parts.
+- **Echo**: movement leaves copies that grow, turn or drift as they fade.
+- **Outline**: neon lines along edges (one colour, a palette, or a rainbow by direction).
+- **Colour Map**: any source in the palettes.
+- **Motion Reveal**: shows a source only where another source moves.
+
+Updating from Dot Image 0.2.0: delete the old `dotimage-obs` plugin folder first (two copies would clash).
+
 ## 0.2.0
 
 - **Windows** (x64) and **macOS** (universal: Apple silicon and Intel) builds.

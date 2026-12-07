@@ -1,23 +1,5 @@
 // Dot Image for OBS: a filter that redraws any source or scene as dots, on the GPU.
-#include <obs-module.h>
-#include <graphics/vec2.h>
-#include <graphics/vec4.h>
-
-OBS_DECLARE_MODULE()
-OBS_MODULE_USE_DEFAULT_LOCALE("dotimage-obs", "en-US")
-#ifndef DOTIMAGE_VERSION
-#define DOTIMAGE_VERSION "dev"
-#endif
-
-MODULE_EXPORT const char *obs_module_name(void)
-{
-	return "Dot Image";
-}
-
-MODULE_EXPORT const char *obs_module_description(void)
-{
-	return "Dot Image: redraws any source or scene as a grid of dots";
-}
+#include "common.h"
 
 // (palette list values 0 and 1 are "from the picture" and "one colour"; the rest are the shader's palettes + 1)
 static const char *FLOATS[] = {"pitch", "dot_size", "by_bright", "brightness", "contrast", "scanlines", "shimmer"};
@@ -73,7 +55,7 @@ static void *dots_create(obs_data_t *settings, obs_source_t *source)
 	d->effect = gs_effect_create_from_file(path, &err);
 	obs_leave_graphics();
 	if (!d->effect)
-		blog(LOG_ERROR, "[dotimage] the shader did not load (%s): %s", path ? path : "file not found", err ? err : "");
+		blog(LOG_ERROR, "[dot-and-motion] the shader did not load (%s): %s", path ? path : "file not found", err ? err : "");
 	bfree(err);
 	bfree(path);
 	dots_update(d, settings);
@@ -201,7 +183,7 @@ static void dots_defaults(obs_data_t *s)
 	obs_data_set_default_double(s, "shimmer", 0.0);
 }
 
-static struct obs_source_info dots_filter = {
+struct obs_source_info mt_dot_image = {
 	.id = "dotimage_filter",
 	.type = OBS_SOURCE_TYPE_FILTER,
 	.output_flags = OBS_SOURCE_VIDEO,
@@ -214,10 +196,3 @@ static struct obs_source_info dots_filter = {
 	.get_properties = dots_properties,
 	.get_defaults = dots_defaults,
 };
-
-bool obs_module_load(void)
-{
-	obs_register_source(&dots_filter);
-	blog(LOG_INFO, "[dotimage] Dot Image filter %s loaded", DOTIMAGE_VERSION);
-	return true;
-}

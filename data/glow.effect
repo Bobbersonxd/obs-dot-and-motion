@@ -1,0 +1,93 @@
+// Glow: a soft neon bloom around the bright parts. Bright picks them out at a quarter of the size, Blur
+// spreads them (run across, then down, twice), Combine adds the glow back onto the picture.
+// Colours are premultiplied (alpha multiplied in), so the glow also spreads over see-through parts.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;  // Bright, Blur: what to work on; Combine: the picture
+uniform texture2d glow;   // Combine: the blurred bright parts
+uniform float2 texel;     // one pixel of `image`, in texture units
+uniform float2 dir;       // Blur: one step, in texture units
+uniform float threshold;  // only parts brighter than this glow
+uniform float strength;
+uniform float4 tint;      // the glow is multiplied by this colour
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float4 bright_at(float2 uv)
+{
+	float4 c = image.Sample(smp, uv);
+	float b = max(c.r, max(c.g, c.b));
+	return c * smoothstep(threshold, threshold + 0.15, b);
+}
+
+float4 PSBright(VertData v_in) : TARGET
+{
+	// four filtered taps cover the 4x4 pixels behind each small pixel
+	return (bright_at(v_in.uv + texel * float2(-1.0, -1.0)) + bright_at(v_in.uv + texel * float2(1.0, -1.0))
+		+ bright_at(v_in.uv + texel * float2(-1.0, 1.0)) + bright_at(v_in.uv + texel * float2(1.0, 1.0))) * 0.25;
+}
+
+float4 PSBlur(VertData v_in) : TARGET
+{
+	float4 s = image.Sample(smp, v_in.uv) * 0.2270270;
+	s += (image.Sample(smp, v_in.uv + dir) + image.Sample(smp, v_in.uv - dir)) * 0.1945946;
+	s += (image.Sample(smp, v_in.uv + dir * 2.0) + image.Sample(smp, v_in.uv - dir * 2.0)) * 0.1216216;
+	s += (image.Sample(smp, v_in.uv + dir * 3.0) + image.Sample(smp, v_in.uv - dir * 3.0)) * 0.0540541;
+	s += (image.Sample(smp, v_in.uv + dir * 4.0) + image.Sample(smp, v_in.uv - dir * 4.0)) * 0.0162162;
+	return s;
+}
+
+float4 PSCombine(VertData v_in) : TARGET
+{
+	float4 c = image.Sample(smp, v_in.uv);
+	float3 g = glow.Sample(smp, v_in.uv).rgb * tint.rgb * strength;
+	// "screen": adds light without blowing everything out to white
+	float3 rgb = 1.0 - (1.0 - saturate(c.rgb)) * (1.0 - saturate(g));
+	// where there was nothing, the glow itself is what shows
+	float a = saturate(max(c.a, max(rgb.r, max(rgb.g, rgb.b))));
+	return float4(rgb, a);
+}
+
+technique Bright
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSBright(v_in);
+	}
+}
+
+technique Blur
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSBlur(v_in);
+	}
+}
+
+technique Combine
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSCombine(v_in);
+	}
+}

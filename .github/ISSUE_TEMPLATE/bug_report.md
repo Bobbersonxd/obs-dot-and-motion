@@ -18,4 +18,4 @@ labels: bug
 
 **OBS log**
 Help > Log Files > Upload Current Log File, and paste the link here.
-(Look for lines starting with `[dotimage]`.)
+(Look for lines starting with `[dot-and-motion]`.)

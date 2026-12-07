@@ -30,9 +30,9 @@ jobs:
         run: |
           ver="$(jq -r .version buildspec.json)"
           cmake --install build --prefix stage
-          cp README.md LICENSE stage/dotimage-obs/
+          cp README.md LICENSE stage/dot-and-motion/
           mkdir -p dist
-          tar -C stage -czf "dist/dotimage-obs-${ver}-linux-x86_64.tar.gz" dotimage-obs
+          tar -C stage -czf "dist/dot-and-motion-${ver}-linux-x86_64.tar.gz" dot-and-motion
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -55,9 +55,9 @@ jobs:
           $ver = (Get-Content buildspec.json -Raw | ConvertFrom-Json).version
           cmake --install build_x64 --config Release --prefix stage
           Get-ChildItem stage -Recurse -Filter *.pdb | Remove-Item
-          Copy-Item README.md, LICENSE stage/dotimage-obs/
+          Copy-Item README.md, LICENSE stage/dot-and-motion/
           New-Item -ItemType Directory dist | Out-Null
-          Compress-Archive -Path stage/dotimage-obs -DestinationPath "dist/dotimage-obs-$ver-windows-x64.zip"
+          Compress-Archive -Path stage/dot-and-motion -DestinationPath "dist/dot-and-motion-$ver-windows-x64.zip"
       - name: Draw with it inside a real OBS (Direct3D 11, software adapter)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,17 +65,43 @@ jobs:
           gh release download $env:OBS_VERSION -R obsproject/obs-studio -p "OBS-Studio-$($env:OBS_VERSION)-Windows-x64.zip" -O obs.zip
           Expand-Archive obs.zip -DestinationPath obs
           Copy-Item build_x64/Release/render-check.exe obs/bin/64bit/
-          $env:DOTIMAGE_CORE_BIN = "$PWD/obs/obs-plugins/64bit"
-          $env:DOTIMAGE_CORE_DATA = "$PWD/obs/data/obs-plugins"
+          $env:CHECK_CORE_BIN = "$PWD/obs/obs-plugins/64bit"
+          $env:CHECK_CORE_DATA = "$PWD/obs/data/obs-plugins"
           New-Item -ItemType Directory shots | Out-Null
           Push-Location obs/bin/64bit
+          # Dot Image: a few looks on the test pattern
           $looks = @{ circles = '{"pitch":10}'; hexagons = '{"pitch":12,"shape":3,"stagger":true,"palette":2}';
                       text = '{"pitch":12,"shape":9,"palette":5}'; stars = '{"pitch":16,"shape":7,"palette":3,"scanlines":0.6}' }
           foreach ($k in $looks.Keys) {
-            ./render-check.exe "$PWD/../../../stage/dotimage-obs/bin/64bit/dotimage-obs.dll" "$PWD/../../../stage/dotimage-obs/data" `
+            ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
               "$PWD/../../../test/pattern.png" "$PWD/../../../shots/$k.rgba" $looks[$k]
             if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
           }
+          $env:CHECK_CHAIN = "motion_trail_filter"
+          # a square moving over a still picture: only the square's trail may show
+          $env:CHECK_RUN_MS = "3000"; $env:CHECK_EXPECT = "motion"
+          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
+            "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/trail.rgba"
+          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+          # "Only what moves" off: the whole picture, with the movement glowing
+          $env:CHECK_EXPECT = ""
+          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
+            "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/glow.rgba" '{"only_moving":false,"lights":1.0}'
+          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+          # the other filters on a still picture: each must really change it (a shader that failed to load would not)
+          $env:CHECK_RUN_MS = "1500"; $env:CHECK_EXPECT = "changed"
+          foreach ($f in "glow", "colour_map", "outline", "echo") {
+            $env:CHECK_CHAIN = "motion_trail_$f"
+            ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
+              "$PWD/../../../test/still.png" "$PWD/../../../shots/$f.rgba" '{"drift_speed":200,"zoom":0}'
+            if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+          }
+          # Motion Reveal: the still picture shows only where a second source (the video) moves
+          $env:CHECK_CHAIN = "motion_trail_reveal"; $env:CHECK_RUN_MS = "3000"; $env:CHECK_EXPECT = "motion"
+          $env:CHECK_SECOND = "$PWD/../../../test/moving.mp4"
+          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
+            "$PWD/../../../test/still.png" "$PWD/../../../shots/reveal.rgba" '{"source":"mover"}'
+          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
           Pop-Location
       - uses: actions/upload-artifact@v4
         with:
@@ -100,9 +126,9 @@ jobs:
         run: |
           ver="$(jq -r .version buildspec.json)"
           mkdir -p dist stage
-          cp -R build_macos/Release/dotimage-obs.plugin stage/
+          cp -R build_macos/Release/dot-and-motion.plugin stage/
           cp README.md LICENSE stage/
-          (cd stage && ditto -c -k --sequesterRsrc . "../dist/dotimage-obs-${ver}-macos-universal.zip")
+          (cd stage && ditto -c -k --sequesterRsrc . "../dist/dot-and-motion-${ver}-macos-universal.zip")
       - name: Draw with it inside a real OBS (OpenGL)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,16 +137,31 @@ jobs:
           mnt="$(hdiutil attach -nobrowse -readonly obs.dmg | awk -F'\t' '/\/Volumes\//{print $NF}' | tail -1)"
           app="$mnt/OBS.app"
           export DYLD_FRAMEWORK_PATH="$app/Contents/Frameworks" DYLD_LIBRARY_PATH="$app/Contents/Frameworks"
-          export DOTIMAGE_CORE_BIN="$app/Contents/PlugIns"
+          export CHECK_CORE_BIN="$app/Contents/PlugIns"
           ls "$app/Contents/Frameworks" | grep -i obs || true
           gl="$(find "$app/Contents/Frameworks" -maxdepth 1 -iname 'libobs-opengl*' | head -1)"
           if [[ -d "$gl" ]]; then gl="$gl/$(basename "${gl%.*}")"; fi
           echo "graphics module: $gl"
-          export DOTIMAGE_GRAPHICS="$gl"
-          plugin="$PWD/stage/dotimage-obs.plugin"
+          export CHECK_GRAPHICS="$gl"
+          plugin="$PWD/stage/dot-and-motion.plugin"
           mkdir -p shots
-          ./build_macos/Release/render-check "$plugin/Contents/MacOS/dotimage-obs" "$plugin/Contents/Resources" \
+          # Dot Image on the test pattern
+          ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
             "$PWD/test/pattern.png" shots/hexagons.rgba '{"pitch":12,"shape":3,"stagger":true,"palette":2}'
+          # a square moving over a still picture: only the square's trail may show
+          CHECK_CHAIN=motion_trail_filter CHECK_RUN_MS=3000 CHECK_EXPECT=motion \
+            ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
+            "$PWD/test/moving.mp4" shots/trail.rgba
+          # the other filters on a still picture: each must really change it
+          for f in glow colour_map outline echo; do
+            CHECK_CHAIN=motion_trail_$f CHECK_RUN_MS=1500 CHECK_EXPECT=changed \
+              ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
+              "$PWD/test/still.png" shots/$f.rgba '{"drift_speed":200,"zoom":0}'
+          done
+          # Motion Reveal: the still picture shows only where a second source (the video) moves
+          CHECK_CHAIN=motion_trail_reveal CHECK_RUN_MS=3000 CHECK_EXPECT=motion CHECK_SECOND="$PWD/test/moving.mp4" \
+            ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
+            "$PWD/test/still.png" shots/reveal.rgba '{"source":"mover"}'
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -150,4 +191,4 @@ jobs:
         run: |
           (cd dist && sha256sum * > SHA256SUMS.txt)
           notes="$(awk '/^## /{n++} n==1' CHANGELOG.md | tail -n +2)"
-          gh release create "$GITHUB_REF_NAME" dist/* --title "Dot Image $GITHUB_REF_NAME" --notes "$notes"
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Dot and Motion $GITHUB_REF_NAME" --notes "$notes"

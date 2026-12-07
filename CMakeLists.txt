@@ -10,23 +10,24 @@ include(compilerconfig)
 include(defaults)
 include(helpers)
 
-add_library(${CMAKE_PROJECT_NAME} MODULE src/dotimage-filter.c)
+add_library(${CMAKE_PROJECT_NAME} MODULE src/plugin.c src/common.c src/dotimage-filter.c src/motion-trail.c src/glow.c
+  src/echo.c src/outline.c src/colour-map.c src/reveal.c)
 find_package(libobs REQUIRED)
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE OBS::libobs)
-target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE DOTIMAGE_VERSION="${PLUGIN_VERSION}")
+target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE DAM_VERSION="${PLUGIN_VERSION}")
 
 if(OS_LINUX)
   # Linux: lay the plugin out the way OBS looks for it in a user's plugins folder:
-  #   <prefix>/dotimage-obs/bin/64bit/dotimage-obs.so and <prefix>/dotimage-obs/data/...
+  #   <prefix>/dot-and-motion/bin/64bit/dot-and-motion.so and <prefix>/dot-and-motion/data/...
   set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES PREFIX "")
   install(TARGETS ${CMAKE_PROJECT_NAME} LIBRARY DESTINATION ${CMAKE_PROJECT_NAME}/bin/64bit)
   install(DIRECTORY data/ DESTINATION ${CMAKE_PROJECT_NAME}/data)
 else()
-  # Windows: <prefix>/dotimage-obs/bin/64bit/dotimage-obs.dll + data; macOS: dotimage-obs.plugin bundle
+  # Windows: <prefix>/dot-and-motion/bin/64bit/dot-and-motion.dll + data; macOS: dot-and-motion.plugin bundle
   set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})
 endif()
 
-# A windowless check: loads the plugin in libobs, puts the filter on a picture or video, saves what comes out.
+# A windowless check: loads the plugin in libobs, puts filters on a picture or video, saves what comes out.
 add_executable(render-check EXCLUDE_FROM_ALL test/render_check.c)
 target_link_libraries(render-check PRIVATE OBS::libobs)
 if(OS_LINUX)

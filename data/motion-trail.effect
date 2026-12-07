@@ -1,0 +1,127 @@
+// Motion Trail for OBS: keeps only what moves (or brightens it), with a slow fade (also used by Motion Reveal).
+// Two passes: Update keeps a memory per pixel (r: the brightness the picture had, g: how much it moved,
+// fading slowly); Draw shows the picture through that memory.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;   // the picture now
+uniform texture2d state;   // r: remembered brightness, g: movement, fading
+uniform float2 texel;      // one pixel, in texture units
+uniform float still;       // a change smaller than this is not movement
+uniform float follow;      // how quickly the remembered brightness follows the picture
+uniform float keep;        // how much movement is left after this frame (the fade)
+uniform float settled;     // 0 while the camera settles in: nothing counts as movement
+uniform float first;       // 1: start the memory from this frame
+uniform float lights;      // how strongly movement brightens
+uniform float only;        // 1: only what moves is shown, the rest is see-through
+uniform float as_white;    // 1: movement in white, not the picture's colours
+uniform float palette_id;  // 0: the picture's own colours, 1..6: a palette
+uniform float one_colour;  // 1: everything in `colour`
+uniform float4 colour;
+uniform float by_age;      // 1: palette by how fresh the movement is (fresh = the bright end), not by brightness
+
+#include "mt-palettes.effect"
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+sampler_state exact {
+	Filter   = Point;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float lum_at(float2 uv)
+{
+	float4 c = image.Sample(smp, uv);
+	return dot(c.rgb, float3(0.2126, 0.7152, 0.0722));
+}
+
+// a little blurred, so the camera's grain does not count as movement
+float soft_lum(float2 uv)
+{
+	float2 o = texel * 2.0;
+	return (lum_at(uv) * 2.0 + lum_at(uv + float2(o.x, 0.0)) + lum_at(uv - float2(o.x, 0.0))
+		+ lum_at(uv + float2(0.0, o.y)) + lum_at(uv - float2(0.0, o.y))) / 6.0;
+}
+
+float4 PSUpdate(VertData v_in) : TARGET
+{
+	float l = soft_lum(v_in.uv);
+	float4 s = state.Sample(exact, v_in.uv);
+	if (first > 0.5)
+		return float4(l, 0.0, 0.0, 1.0);
+	float moved = clamp((abs(l - s.r) - still) * 0.3 / still, 0.0, 1.0) * settled;
+	float mem = max(moved, s.g * keep);
+	return float4(lerp(s.r, l, follow), mem, moved, 1.0);
+}
+
+float4 PSDraw(VertData v_in) : TARGET
+{
+	float4 c = image.Sample(smp, v_in.uv);
+	float m = state.Sample(smp, v_in.uv).g;
+	float3 rgb = as_white > 0.5 ? float3(1.0, 1.0, 1.0) : c.rgb;
+	// how far up the palette: the picture's brightness, or how fresh the movement is
+	float t = by_age > 0.5 ? m : max(rgb.r, max(rgb.g, rgb.b));
+	if (one_colour > 0.5)
+		rgb = colour.rgb * (by_age > 0.5 ? 0.25 + 0.75 * m : t);
+	else if (palette_id > 0.5)
+		rgb = mt_palette(t, palette_id);
+	rgb = saturate(rgb * (1.0 + 1.5 * lights * m) + 0.15 * lights * m);
+	float a = c.a * (only > 0.5 ? m : 1.0);
+	// alpha multiplied in, as OBS expects
+	return float4(rgb * a, a);
+}
+
+// Motion Reveal: the picture (`image`) shows only where the other source moved (the memory's g)
+uniform float invert;      // 1: show where it kept still instead
+
+float4 PSReveal(VertData v_in) : TARGET
+{
+	float4 c = image.Sample(smp, v_in.uv);
+	float m = state.Sample(smp, v_in.uv).g;
+	float k = invert > 0.5 ? 1.0 - m : m;
+	return c * k;
+}
+
+technique Reveal
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSReveal(v_in);
+	}
+}
+
+technique Update
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSUpdate(v_in);
+	}
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSDraw(v_in);
+	}
+}

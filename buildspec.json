@@ -33,13 +33,13 @@
     },
     "platformConfig": {
         "macos": {
-            "bundleId": "io.github.bobbersonxd.dotimage-obs"
+            "bundleId": "io.github.bobbersonxd.dot-and-motion"
         }
     },
-    "name": "dotimage-obs",
-    "displayName": "Dot Image",
-    "version": "0.2.0",
-    "author": "Dot Image contributors",
-    "website": "https://github.com/Bobbersonxd/obs-dot-image",
+    "name": "dot-and-motion",
+    "displayName": "Dot and Motion",
+    "version": "0.3.0",
+    "author": "Dot and Motion contributors",
+    "website": "https://github.com/Bobbersonxd/obs-dot-and-motion",
     "email": ""
 }

@@ -1,0 +1,27 @@
+// The palettes shared by Dot and Motion's filters (the same ramps as dotimage.effect's).
+// palette_id: 1 Thermal, 2 Neon, 3 Duotone, 4 Terminal, 5 Matrix, 6 Amber. t: 0 the dark end, 1 the bright end.
+
+float3 mt_ramp(float t, float3 a, float3 b, float3 c, float3 d)
+{
+	if (t < 0.333) return lerp(a, b, t * 3.0);
+	if (t < 0.667) return lerp(b, c, (t - 0.333) * 3.0);
+	return lerp(c, d, (t - 0.667) * 3.0);
+}
+
+float3 mt_palette(float t, float palette_id)
+{
+	t = saturate(t);
+	if (palette_id < 1.5) return mt_ramp(t, float3(0.08, 0.0, 0.25), float3(0.75, 0.05, 0.35), float3(1.0, 0.55, 0.0), float3(1.0, 1.0, 0.75));  // thermal
+	if (palette_id < 2.5) return mt_ramp(t, float3(0.05, 0.0, 0.4), float3(0.55, 0.0, 1.0), float3(1.0, 0.1, 0.75), float3(0.3, 1.0, 1.0));     // neon
+	if (palette_id < 3.5) return mt_ramp(t, float3(0.1, 0.1, 0.35), float3(0.45, 0.3, 0.55), float3(0.95, 0.55, 0.45), float3(1.0, 0.9, 0.75)); // duotone
+	if (palette_id < 4.5) return mt_ramp(t, float3(0.0, 0.08, 0.0), float3(0.0, 0.4, 0.05), float3(0.1, 0.85, 0.2), float3(0.6, 1.0, 0.6));     // terminal
+	if (palette_id < 5.5) return mt_ramp(t, float3(0.0, 0.1, 0.02), float3(0.0, 0.55, 0.15), float3(0.3, 1.0, 0.4), float3(0.85, 1.0, 0.9));    // matrix
+	return mt_ramp(t, float3(0.1, 0.03, 0.0), float3(0.55, 0.25, 0.0), float3(1.0, 0.65, 0.1), float3(1.0, 0.9, 0.6));                         // amber
+}
+
+// a full turn of hues (for colouring by direction)
+float3 mt_rainbow(float h)
+{
+	float3 k = abs(frac(h + float3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0;
+	return saturate(k);
+}
