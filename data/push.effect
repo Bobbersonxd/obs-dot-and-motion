@@ -1,0 +1,141 @@
+// Pushable Dots: the picture as dots that movement pushes aside; they spring back to their places.
+// Update moves every dot (one pixel of `state` per dot: rg how far it is from its place, ba its speed, in
+// pixels); Draw finds, for each pixel, a dot nearby that covers it.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;   // the picture now
+uniform texture2d state;   // per dot: rg offset, ba speed (pixels, pixels per second)
+uniform texture2d moving;  // the motion memory: g is how much each pixel moved lately
+uniform float2 size;       // the picture's size in pixels
+uniform float2 grid;       // dots across, down
+uniform float pitch;       // pixels from one dot to the next
+uniform float dt;          // seconds this frame
+uniform float push;        // how hard movement pushes
+uniform float spring;      // how hard a dot is pulled home
+uniform float damping;
+uniform float first;       // 1: every dot at home, still
+uniform float dot_size;    // 0..1 of the pitch
+uniform float by_bright;   // 1: brighter dots are bigger
+uniform float palette_id;  // 0: the picture's colours, 1..6 a palette
+uniform float one_colour;
+uniform float4 colour;
+uniform float backdrop;    // 1: black between the dots
+
+#include "mt-palettes.effect"
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+sampler_state exact {
+	Filter   = Point;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float moved_at(float2 px)
+{
+	return moving.Sample(smp, px / size).g;
+}
+
+float4 PSUpdate(VertData v_in) : TARGET
+{
+	if (first > 0.5)
+		return float4(0.0, 0.0, 0.0, 0.0);
+	float4 s = state.Sample(exact, v_in.uv);
+	float2 home = (floor(v_in.uv * grid) + 0.5) * pitch;
+	float2 at = home + s.rg;
+	// pushed down the slope of the movement: away from where things move
+	float2 o = float2(pitch, 0.0);
+	float2 slope = float2(moved_at(at + o.xy) - moved_at(at - o.xy), moved_at(at + o.yx) - moved_at(at - o.yx));
+	float2 acc = -slope * push - s.rg * spring - s.ba * damping;
+	float2 vel = s.ba + acc * dt;
+	float2 off = s.rg + vel * dt;
+	// never further than the drawing looks (2.5 dots)
+	float far = length(off);
+	float most = pitch * 2.5;
+	if (far > most) {
+		off *= most / far;
+		vel *= 0.5;
+	}
+	return float4(off, vel);
+}
+
+float4 dot_colour(float2 home)
+{
+	float4 c = image.Sample(smp, home / size);
+	float3 rgb = c.a > 0.001 ? c.rgb / c.a : c.rgb;
+	float lum = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+	if (one_colour > 0.5)
+		rgb = colour.rgb;
+	else if (palette_id > 0.5)
+		rgb = mt_palette(lum, palette_id);
+	return float4(rgb, c.a);
+}
+
+float4 PSDraw(VertData v_in) : TARGET
+{
+	float2 p = v_in.uv * size;
+	float2 cell = floor(p / pitch);
+	float best = 1e9;
+	float4 found = float4(0.0, 0.0, 0.0, 0.0);
+	for (float j = -3.0; j < 3.5; j += 1.0) {
+		for (float i = -3.0; i < 3.5; i += 1.0) {
+			float2 n = cell + float2(i, j);
+			if (n.x < 0.0 || n.y < 0.0 || n.x >= grid.x || n.y >= grid.y)
+				continue;
+			float2 home = (n + 0.5) * pitch;
+			float2 at = home + state.Sample(exact, (n + 0.5) / grid).rg;
+			float d = length(p - at);
+			if (d < best && d < pitch * 0.75) {
+				float4 c = image.Sample(smp, home / size);
+				float lum = max(c.r, max(c.g, c.b));
+				float r = pitch * 0.5 * dot_size * (by_bright > 0.5 ? sqrt(saturate(lum)) : 1.0);
+				if (d < r + 0.5) {
+					best = d;
+					float edge = saturate(r + 0.5 - d);
+					found = float4(home, edge, 1.0);
+				}
+			}
+		}
+	}
+	float4 back = backdrop > 0.5 ? float4(0.0, 0.0, 0.0, 1.0) : float4(0.0, 0.0, 0.0, 0.0);
+	if (found.a < 0.5)
+		return back;
+	float4 c = dot_colour(found.xy);
+	float a = c.a * found.z;
+	return float4(c.rgb * a, a) + back * (1.0 - a);
+}
+
+technique Update
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSUpdate(v_in);
+	}
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSDraw(v_in);
+	}
+}
