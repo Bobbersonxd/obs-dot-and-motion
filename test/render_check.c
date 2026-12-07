@@ -12,6 +12,8 @@
 //   CHECK_EXPECT     "motion": the still parts must come out see-through and the moving part must not;
 //                     "changed": the result must differ clearly from the picture with no filters
 //   CHECK_SECOND     a video to play as a second source called "mover" (for Motion Reveal's "source")
+//   CHECK_TRANSITION a transition id: goes from the picture to CHECK_TRANSITION_TO (another picture), stopped at
+//                    CHECK_T (0..1, default 0.5); the result must differ clearly from both pictures
 // It fails (exit 1) if the result is empty or all one colour.
 #include <obs.h>
 #include <util/platform.h>
@@ -113,6 +115,61 @@ static bool draw(obs_source_t *src, uint32_t w, uint32_t h, int run_ms, uint8_t 
 	return ok;
 }
 
+static double mean_diff(const uint8_t *a, const uint8_t *b, uint32_t w, uint32_t h)
+{
+	double d = 0.0;
+	for (size_t i = 0; i < (size_t)w * h * 4; i++)
+		d += abs((int)a[i] - (int)b[i]);
+	return d / ((double)w * h * 4);
+}
+
+static int check_transition(obs_source_t *a, obs_data_t *fs, int video, const char *out_path)
+{
+	obs_data_t *bs = obs_data_create();
+	obs_data_set_string(bs, "file", env_or("CHECK_TRANSITION_TO", ""));
+	obs_source_t *b = obs_source_create("image_source", "to", bs, NULL);
+	obs_data_release(bs);
+	obs_source_t *tr = obs_source_create(env_or("CHECK_TRANSITION", ""), "transition", fs, NULL);
+	if (!b || !tr)
+		return fail("could not create the second picture or the transition");
+	os_sleep_ms(video ? 1500 : 400);
+	uint32_t w = obs_source_get_width(a), h = obs_source_get_height(a);
+	if (!w || !h || !obs_source_get_width(b))
+		return fail("the pictures did not load");
+	obs_transition_set_size(tr, w, h);
+	obs_transition_set_scale_type(tr, OBS_TRANSITION_SCALE_STRETCH);
+	obs_transition_set(tr, a);
+	obs_source_inc_showing(tr);
+	obs_source_inc_active(tr);
+	obs_transition_start(tr, OBS_TRANSITION_MODE_MANUAL, 0, b);
+	obs_transition_set_manual_torque(tr, 0.0f, 0.0f);
+	obs_transition_set_manual_time(tr, (float)atof(env_or("CHECK_T", "0.5")));
+	uint8_t *out = NULL, *pa = NULL, *pb = NULL;
+	if (!draw(tr, w, h, 500, &out) || !draw(a, w, h, 0, &pa) || !draw(b, w, h, 0, &pb))
+		return fail("reading the results back");
+	FILE *f = fopen(out_path, "wb");
+	if (f) {
+		fwrite(out, 4, (size_t)w * h, f);
+		fclose(f);
+	}
+	double da = mean_diff(out, pa, w, h), db = mean_diff(out, pb, w, h);
+	printf("transition: %.1f from the first picture, %.1f from the second (of 255)\n", da, db);
+	if (da < 4.0 || db < 4.0)
+		return fail("transition: the result is (almost) one of the two pictures");
+	printf("OK %ux%u\n", w, h);
+	bfree(out);
+	bfree(pa);
+	bfree(pb);
+	obs_source_dec_active(tr);
+	obs_source_dec_showing(tr);
+	obs_source_release(tr);
+	obs_source_release(b);
+	obs_source_release(a);
+	obs_data_release(fs);
+	obs_shutdown();
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	if (argc < 5)
@@ -174,6 +231,8 @@ int main(int argc, char **argv)
 	obs_data_t *fs = argc > 5 ? obs_data_create_from_json(argv[5]) : obs_data_create();
 	if (!fs)
 		return fail("bad settings JSON");
+	if (*env_or("CHECK_TRANSITION", ""))
+		return check_transition(src, fs, video, argv[4]);
 	obs_source_t *filters[8] = {0};
 	int nf = 0;
 	char chain[256];

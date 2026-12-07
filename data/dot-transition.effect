@@ -1,0 +1,127 @@
+// Dot Transition: scene A turns into dots, the dots change over to scene B (raining in, popping, rippling out
+// from the middle or sweeping across), and the dots become scene B.
+
+uniform float4x4 ViewProj;
+uniform texture2d tex_a;
+uniform texture2d tex_b;
+uniform float has_a;      // 0: there is no scene A (black)
+uniform float has_b;
+uniform float t;          // 0..1 through the transition
+uniform float2 size;      // pixels
+uniform float pitch;      // pixels from one dot to the next
+uniform float dot_size;   // 0..1 of the pitch
+uniform float style;      // 0 rain, 1 pop, 2 ripple, 3 sweep
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float hash(float2 n)
+{
+	return frac(sin(dot(n, float2(12.9898, 78.233))) * 43758.5453);
+}
+
+float4 pic_a(float2 uv)
+{
+	return has_a > 0.5 ? tex_a.Sample(smp, uv) : float4(0.0, 0.0, 0.0, 1.0);
+}
+
+float4 pic_b(float2 uv)
+{
+	return has_b > 0.5 ? tex_b.Sample(smp, uv) : float4(0.0, 0.0, 0.0, 1.0);
+}
+
+// how much of a round dot of radius r covers a pixel d away (soft edge)
+float cover(float d, float r)
+{
+	return saturate(r - d + 0.5);
+}
+
+// rain: column c's dot in row r starts falling at this time (bottom rows first, each column its own pace)
+float rain_start(float c, float r, float rows)
+{
+	return hash(float2(c, 7.0)) * 0.3 + (1.0 - (r + 0.5) / rows) * 0.4;
+}
+
+float4 PSTransition(VertData v_in) : TARGET
+{
+	float2 p = v_in.uv * size;
+	float2 grid = ceil(size / pitch);
+	float2 cell = floor(p / pitch);
+	float2 home = (cell + 0.5) * pitch;
+	float2 home_uv = home / size;
+	float R = pitch * 0.5 * dot_size;
+	// the middle 80% is the dots changing over; before and after, the scenes turn into dots and back
+	float u = saturate((t - 0.1) / 0.8);
+	float dotness = smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.85, 1.0, t));
+
+	float4 dots = float4(0.0, 0.0, 0.0, 1.0);
+	float own = cover(length(p - home), R);
+	// the samples are taken here, outside any branch (some graphics cards need that)
+	float4 ca = pic_a(home_uv);
+	float4 cb = pic_b(home_uv);
+	if (style < 0.5) {
+		// rain: B's dots fall from above the top; A's dot pops when B's lands on it
+		float land = rain_start(cell.x, cell.y, grid.y) + 0.3;
+		float a_k = u < land - 0.01 ? own : 0.0;
+		dots = lerp(dots, ca, a_k);
+		float best = 0.0;
+		float2 hit = float2(0.0, -1.0);
+		for (float r = 0.0; r < 400.0; r += 1.0) {
+			if (r >= grid.y)
+				break;
+			float s = rain_start(cell.x, r, grid.y);
+			float k = saturate((u - s) / 0.3);
+			float hy = (r + 0.5) * pitch;
+			float y = hy - (1.0 - k * k) * (hy + pitch * 3.0);
+			float c = cover(length(p - float2(home.x, y)), R);
+			if (c > best) {
+				best = c;
+				hit = float2(home.x, hy);
+			}
+		}
+		float4 fb = pic_b(hit / size);
+		dots = lerp(dots, fb, best);
+	} else {
+		// pop / ripple / sweep: each dot shrinks away as A, then grows back as B, at its own moment
+		float when;
+		if (style < 1.5)
+			when = hash(cell);
+		else if (style < 2.5)
+			when = saturate(length((home - size * 0.5) / size.y) / 0.95);
+		else
+			when = home.x / size.x;
+		float k = saturate((u - when * 0.7) / 0.3);
+		float ra = R * (1.0 - smoothstep(0.0, 0.5, k));
+		float rb = R * smoothstep(0.5, 1.0, k) * (1.0 + 0.25 * sin(saturate((k - 0.5) * 2.0) * 3.14159));
+		float d = length(p - home);
+		dots = lerp(dots, ca, cover(d, ra) * step(0.001, ra));
+		dots = lerp(dots, cb, cover(d, rb) * step(0.001, rb));
+	}
+	float4 whole = t < 0.5 ? pic_a(v_in.uv) : pic_b(v_in.uv);
+	return lerp(whole, dots, dotness);
+}
+
+technique Transition
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSTransition(v_in);
+	}
+}

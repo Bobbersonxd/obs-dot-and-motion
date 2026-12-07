@@ -84,3 +84,4 @@ extern struct obs_source_info mt_reveal;
 extern struct obs_source_info mt_strobe;
 extern struct obs_source_info mt_heat;
 extern struct obs_source_info mt_push;
+extern struct obs_source_info mt_dot_transition;
