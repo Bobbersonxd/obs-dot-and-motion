@@ -1,6 +1,7 @@
 // Dot and Motion for OBS: filters for dots, movement and neon looks, which stack in any order.
 // Dot Image redraws a picture as dots; Motion Trail keeps only what moves; Glow, Echo, Outline and Colour Map
-// style it (or anything else); Motion Reveal shows a source only where another one moves.
+// style it (or anything else); Motion Reveal shows a source only where another one moves; Strobe Poses, Heat Map
+// and Pushable Dots react to movement; Dot Transition is a scene transition.
 #include "common.h"
 
 OBS_DECLARE_MODULE()
@@ -13,7 +14,7 @@ MODULE_EXPORT const char *obs_module_name(void)
 
 MODULE_EXPORT const char *obs_module_description(void)
 {
-	return "Dot and Motion: filters for dots, movement and neon looks (Dot Image, Motion Trail, Glow, Echo, Outline, Colour Map, Motion Reveal)";
+	return "Dot and Motion: filters for dots, movement and neon looks (Dot Image, Motion Trail, Glow, Echo, Outline, Colour Map, Motion Reveal, Strobe Poses, Heat Map, Pushable Dots, Dot Transition)";
 }
 
 bool obs_module_load(void)

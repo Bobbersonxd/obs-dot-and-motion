@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+New:
+
+- **Strobe Poses**: what is moving gets frozen in place every so often and fades, leaving a fan of poses.
+- **Heat Map**: places where things move warm up and glow, and cool down slowly.
+- **Pushable Dots**: the picture as dots that movement pushes aside; they drift back into place.
+- **Dot Transition**: a scene transition where the old scene turns to dots that rain, pop, ripple or sweep
+  into the new one.
+- Motion Trail and Motion Reveal: **Ignore sudden light changes** (on by default) and **Fade far from the
+  movement first**.
+
 ## 0.3.0
 
 **Dot Image is now Dot and Motion**: the same Dot Image filter (your saved settings still work), plus six new

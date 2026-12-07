@@ -102,6 +102,31 @@ jobs:
           ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
             "$PWD/../../../test/still.png" "$PWD/../../../shots/reveal.rgba" '{"source":"mover"}'
           if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+          $env:CHECK_SECOND = ""
+          # Strobe Poses, Heat Map (heat alone) and Motion Trail with far-first fade: only movement shows
+          $moving = @{ strobe = 'motion_trail_strobe|{"pose_background":2,"every":0.3}';
+                       heat = 'motion_trail_heat|{"warm_up":1,"heat_show":1}';
+                       farfirst = 'motion_trail_filter|{"far_first":true}' }
+          foreach ($k in $moving.Keys) {
+            $parts = $moving[$k].Split('|')
+            $env:CHECK_CHAIN = $parts[0]; $env:CHECK_RUN_MS = "3000"; $env:CHECK_EXPECT = "motion"
+            ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
+              "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/$k.rgba" $parts[1]
+            if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+          }
+          # Pushable Dots must change the picture
+          $env:CHECK_CHAIN = "motion_trail_push"; $env:CHECK_RUN_MS = "2000"; $env:CHECK_EXPECT = "changed"
+          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
+            "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/push.rgba" '{"push_strength":2}'
+          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+          # Dot Transition, each style halfway: unlike either picture
+          $env:CHECK_EXPECT = ""; $env:CHECK_TRANSITION = "dot_and_motion_transition"
+          $env:CHECK_TRANSITION_TO = "$PWD/../../../test/still.png"
+          foreach ($st in 0, 1, 2, 3) {
+            ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
+              "$PWD/../../../test/pattern.png" "$PWD/../../../shots/transition$st.rgba" "{`"transition_style`":$st}"
+            if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+          }
           Pop-Location
       - uses: actions/upload-artifact@v4
         with:
@@ -162,6 +187,24 @@ jobs:
           CHECK_CHAIN=motion_trail_reveal CHECK_RUN_MS=3000 CHECK_EXPECT=motion CHECK_SECOND="$PWD/test/moving.mp4" \
             ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
             "$PWD/test/still.png" shots/reveal.rgba '{"source":"mover"}'
+          # Strobe Poses, Heat Map (heat alone) and Motion Trail with far-first fade: only movement shows
+          for k in 'strobe|motion_trail_strobe|{"pose_background":2,"every":0.3}' \
+                   'heat|motion_trail_heat|{"warm_up":1,"heat_show":1}' 'farfirst|motion_trail_filter|{"far_first":true}'; do
+            IFS='|' read -r name id json <<< "$k"
+            CHECK_CHAIN=$id CHECK_RUN_MS=3000 CHECK_EXPECT=motion \
+              ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
+              "$PWD/test/moving.mp4" shots/$name.rgba "$json"
+          done
+          # Pushable Dots must change the picture
+          CHECK_CHAIN=motion_trail_push CHECK_RUN_MS=2000 CHECK_EXPECT=changed \
+            ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
+            "$PWD/test/moving.mp4" shots/push.rgba '{"push_strength":2}'
+          # Dot Transition, each style halfway: unlike either picture
+          for st in 0 1 2 3; do
+            CHECK_TRANSITION=dot_and_motion_transition CHECK_TRANSITION_TO="$PWD/test/still.png" \
+              ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
+              "$PWD/test/pattern.png" shots/transition$st.rgba "{\"transition_style\":$st}"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: macos

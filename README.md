@@ -23,10 +23,20 @@ stack in any order.
 | **Outline** | Neon lines along the edges of things, in one colour, a palette, or a rainbow by direction. |
 | **Colour Map** | Repaints the picture with a palette (Neon, Thermal, Duotone, Terminal, Matrix, Amber). |
 | **Motion Reveal** | Shows a source only where *another* source moves: wave at your webcam and a background shows through. |
+| **Strobe Poses** | Every so often, what is moving is frozen in place and left to fade: a wave of your arm leaves a fan of poses. |
+| **Heat Map** | Places where things move slowly warm up and glow, then cool down, showing the paths walked over a stream. |
+| **Pushable Dots** | The picture as dots that movement pushes aside like sand; they drift back into place. |
+
+And one **scene transition**:
+
+| Transition | What it does |
+|---|---|
+| **Dot Transition** | The old scene turns into dots, which rain in, pop, ripple out or sweep across into the new scene. |
 
 Stacks to start with, on a webcam:
 - **Motion Trail** (Colours: Neon) → **Dot Image** (Between the dots: see-through): only what moves, in dots.
 - **Motion Trail** (Colours: Neon) → **Echo** (Echoes go: behind) → **Glow**: neon streaks.
+- **Strobe Poses** (Behind the poses: nothing; Pose colours: Neon) → **Glow**: dance moves as neon ghosts.
 
 <p align="center">
   <img src="docs/images/before-after.png" alt="A portrait before and after the Dot Image filter" width="720">
@@ -145,6 +155,8 @@ Move about: only what moves shows, then fades.
 | Show the movement as | The picture's own colours, or plain white (handy as a mask). |
 | Colours | From the picture, one colour of your choice, or a palette: Thermal, Neon, Duotone, Terminal, Matrix, Amber. |
 | Colour by | *Age of the movement*: fresh movement is the palette's brightest colour and the trail fades down through it. *Brightness*: brighter parts of the picture take the brighter colours. |
+| Ignore sudden light changes | On (the default): when most of the picture changes at once (a light switched on, the camera adjusting its exposure) it is not counted as movement. Also in Motion Reveal, Strobe Poses, Heat Map and Pushable Dots. |
+| Fade far from the movement first | Movement fades slowly where the action is and quickly far away from it, so the trail gathers around you. Also in Motion Reveal. |
 
 ### Glow
 
@@ -188,6 +200,47 @@ Put it on the source to reveal (a picture, a video, a scene), then pick the sour
 *The other way round* shows it where things keep still instead. The source you pick is switched on while
 Motion Reveal is in use, even if it is in no scene.
 
+### Strobe Poses
+
+| Setting | What it does |
+|---|---|
+| A new pose every | How often what is moving gets frozen, in seconds. Small = a smooth smear, large = separate poses. |
+| Poses fade over | How long a frozen pose stays. |
+| How easily movement is noticed, Ignore sudden light changes | As in Motion Trail. |
+| Pose colours | The picture's own, one colour, or a palette (older poses take the darker colours). |
+| Behind the poses | The picture, the picture darkened, or nothing (see-through, for stacking). |
+
+### Heat Map
+
+| Setting | What it does |
+|---|---|
+| Movement for full heat | How many seconds of movement in one place make it fully hot. |
+| Cools down over | How long a hot place takes to go cold again (up to half an hour). |
+| Colours, How much | The palette for the heat (Thermal by default) and how strongly it shows. |
+| Show | Over the picture, or the heat alone (see-through elsewhere, for stacking). |
+| Clear the heat | Starts cold again. Switching scenes keeps the heat. |
+
+### Pushable Dots
+
+| Setting | What it does |
+|---|---|
+| Dot spacing, Dot size, Brighter dots are bigger | As in Dot Image. |
+| How hard movement pushes | 0 = still dots; higher pushes them further (at most 2.5 dots from home). |
+| Dots drift back over | About how long a pushed dot takes to settle back into place. |
+| Colours, Between the dots | The picture's own colours, one colour or a palette; black or see-through between them. |
+
+Each dot keeps the colour of its home, so pushed dots look like sand being moved aside.
+
+### Dot Transition
+
+Add it like any transition: **Scene Transitions** (the panel under the scenes) → **+** → *Dot Transition*.
+The duration is set there too; about 2 seconds suits it.
+
+| Setting | What it does |
+|---|---|
+| How the dots change over | *Rain*: the new scene's dots fall in from the top, column by column, and the old dots pop as they land. *Pop*: dot by dot, at random. *Ripple*: out from the middle. *Sweep*: left to right. |
+| Dot spacing, Dot size | As in Dot Image. |
+
 ### Tips
 
 - **Shapes need room.** Stars, rings and text art read best with a spacing of 14 or more.
@@ -200,8 +253,8 @@ Motion Reveal is in use, even if it is in no scene.
 - **Whole-scene looks**: putting the filter on a scene restyles everything in it at once, overlays included.
 - **Dots only where you move**: Motion Trail, then Dot Image with *Between the dots* see-through.
 - **A ghost over your normal camera**: put a second copy of the camera underneath the Motion Trail one.
-- A camera that keeps adjusting its own brightness can make Motion Trail flash up for a moment: lock the
-  exposure in the camera's settings if it happens a lot.
+- *Ignore sudden light changes* catches most flashes from a camera that adjusts its own brightness; if a
+  slow drift still shows up, lock the exposure in the camera's settings.
 
 ## Build from source
 
@@ -228,14 +281,18 @@ cmake --build build_x64 --config Release      # or: build_macos
 
 Every push is built and checked on all three systems by GitHub Actions: the filters are loaded into a real
 copy of OBS and have to draw (Direct3D 11 on Windows, OpenGL on macOS and Linux). Motion Trail and Motion
-Reveal must leave still parts see-through on `test/moving.mp4`; the others must really change `test/still.png`.
+Reveal, Strobe Poses and Heat Map must leave still parts see-through on `test/moving.mp4`; the other filters
+must really change their picture; Dot Transition, stopped halfway in each style, must look like neither scene.
 
 ### How it works
 
 Each filter is one C file in [`src/`](src) and one effect file in [`data/`](data); they share the palettes
 ([`data/mt-palettes.effect`](data/mt-palettes.effect)) and helpers ([`src/common.c`](src/common.c)).
-Motion Trail and Motion Reveal keep a per-pixel memory on the graphics card (half-float, two textures used
-in turns) of how much each pixel moved, fading slowly.
+The motion filters keep a per-pixel memory on the graphics card (half-float, two textures used in turns) of
+how much each pixel moved, fading slowly. A small copy of what changed is averaged down to one pixel each
+frame, which tells how much of the picture changed at once (for *Ignore sudden light changes*) and where the
+movement's middle is (for the far-first fade), without the picture ever leaving the graphics card.
+Pushable Dots keeps one pixel per dot (its offset and speed) and moves it like a spring each frame.
 
 Dot Image's look is one OBS effect file, [`data/dotimage.effect`](data/dotimage.effect). For each pixel the
 shader works out which dot cell it is in, averages the picture under that cell, then decides whether the
