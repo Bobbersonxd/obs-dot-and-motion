@@ -106,7 +106,7 @@ jobs:
           # Strobe Poses, Heat Map (heat alone) and Motion Trail with far-first fade: only movement shows
           $moving = @{ strobe = 'motion_trail_strobe|{"pose_background":2,"every":0.3}';
                        heat = 'motion_trail_heat|{"warm_up":1,"heat_show":1}';
-                       farfirst = 'motion_trail_filter|{"far_first":true}' }
+                       farfirst = 'motion_trail_filter|{"far_first":true}'; smoke = 'motion_trail_smoke|{"smoke_show":1}' }
           foreach ($k in $moving.Keys) {
             $parts = $moving[$k].Split('|')
             $env:CHECK_CHAIN = $parts[0]; $env:CHECK_RUN_MS = "3000"; $env:CHECK_EXPECT = "motion"
@@ -196,7 +196,8 @@ jobs:
             "$PWD/test/still.png" shots/reveal.rgba '{"source":"mover"}'
           # Strobe Poses, Heat Map (heat alone) and Motion Trail with far-first fade: only movement shows
           for k in 'strobe|motion_trail_strobe|{"pose_background":2,"every":0.3}' \
-                   'heat|motion_trail_heat|{"warm_up":1,"heat_show":1}' 'farfirst|motion_trail_filter|{"far_first":true}'; do
+                   'heat|motion_trail_heat|{"warm_up":1,"heat_show":1}' 'farfirst|motion_trail_filter|{"far_first":true}' \
+                   'smoke|motion_trail_smoke|{"smoke_show":1}'; do
             IFS='|' read -r name id json <<< "$k"
             CHECK_CHAIN=$id CHECK_RUN_MS=3000 CHECK_EXPECT=motion \
               ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \

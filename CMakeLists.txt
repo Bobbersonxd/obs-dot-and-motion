@@ -12,7 +12,7 @@ include(helpers)
 
 add_library(${CMAKE_PROJECT_NAME} MODULE src/plugin.c src/common.c src/dotimage-filter.c src/motion-trail.c src/glow.c
   src/echo.c src/outline.c src/colour-map.c src/reveal.c
-  src/strobe.c src/heat.c src/push.c src/fly.c src/dot-transition.c)
+  src/strobe.c src/heat.c src/push.c src/fly.c src/smoke.c src/dot-transition.c)
 find_package(libobs REQUIRED)
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE OBS::libobs)
 target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE DAM_VERSION="${PLUGIN_VERSION}")

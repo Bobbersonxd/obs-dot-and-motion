@@ -1,0 +1,125 @@
+// Smoke: movement gives off smoke in its own colours, which rises, swirls and fades. Update moves last frame's
+// smoke along a swirling flow (made of noise that slowly changes) and adds this frame's; Draw shows it.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;   // the picture now
+uniform texture2d state;   // the smoke (alpha multiplied in), at half size
+uniform texture2d moving;  // the motion memory: g is how much each pixel is moving
+uniform float2 size;       // the smoke, in pixels
+uniform float dt;
+uniform float clock;       // seconds, for the swirl to change
+uniform float rise;        // pixels per second upwards
+uniform float swirl;       // how strongly it swirls (pixels per second)
+uniform float swirl_size;  // how big the swirls are (pixels)
+uniform float keep;        // how much smoke is left after this frame
+uniform float amount;      // how much smoke movement gives off
+uniform float first;
+uniform float palette_id;  // 0: the picture's colours, 1..6 by thickness
+uniform float one_colour;
+uniform float4 colour;
+uniform float show;        // 0: over the picture, 1: the smoke alone
+
+#include "mt-palettes.effect"
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float hash2(float2 p)
+{
+	return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
+}
+
+// smooth value noise
+float noise(float2 p)
+{
+	float2 i = floor(p), f = frac(p);
+	float2 u = f * f * (3.0 - 2.0 * f);
+	return lerp(lerp(hash2(i), hash2(i + float2(1.0, 0.0)), u.x),
+		    lerp(hash2(i + float2(0.0, 1.0)), hash2(i + float2(1.0, 1.0)), u.x), u.y);
+}
+
+// two layers of noise drifting past each other, so the swirls change shape slowly
+float field(float2 p)
+{
+	return noise(p + float2(clock * 0.13, clock * 0.07)) + 0.5 * noise(p * 2.1 - float2(clock * 0.11, -clock * 0.05));
+}
+
+// a flow that turns without bunching up (curl of the field)
+float2 flow(float2 px)
+{
+	float2 p = px / swirl_size;
+	float e = 0.05;
+	float dx = field(p + float2(e, 0.0)) - field(p - float2(e, 0.0));
+	float dy = field(p + float2(0.0, e)) - field(p - float2(0.0, e));
+	return float2(dy, -dx) / (2.0 * e) * swirl * 0.3 + float2(0.0, -rise);
+}
+
+float4 PSUpdate(VertData v_in) : TARGET
+{
+	float2 px = v_in.uv * size;
+	float4 old = float4(0.0, 0.0, 0.0, 0.0);
+	if (first < 0.5) {
+		// where this pixel's smoke was a moment ago, a little blurred so it spreads
+		float2 from = (px - flow(px) * dt) / size;
+		float2 o = 0.7 / size;
+		old = (state.Sample(smp, from) * 4.0 + state.Sample(smp, from + float2(o.x, 0.0))
+			+ state.Sample(smp, from - float2(o.x, 0.0)) + state.Sample(smp, from + float2(0.0, o.y))
+			+ state.Sample(smp, from - float2(0.0, o.y))) / 8.0 * keep;
+	}
+	float m = saturate(moving.Sample(smp, v_in.uv).g * 1.5);
+	float4 c = image.Sample(smp, v_in.uv);
+	float give = saturate(m * amount * dt * 8.0);
+	float4 add = float4(c.rgb, 1.0) * give;
+	return saturate(add + old * (1.0 - give));
+}
+
+float4 PSDraw(VertData v_in) : TARGET
+{
+	float4 pic = image.Sample(smp, v_in.uv);
+	float4 s = state.Sample(smp, v_in.uv);
+	// thin smoke still shows a little: lift its thickness
+	float a = saturate(s.a * 1.6);
+	float3 rgb = s.a > 0.001 ? s.rgb / s.a : float3(0.0, 0.0, 0.0);
+	if (one_colour > 0.5)
+		rgb = colour.rgb;
+	else if (palette_id > 0.5)
+		rgb = mt_palette(a, palette_id);
+	float4 smoke = float4(rgb * a, a);
+	if (show > 0.5)
+		return smoke;
+	return smoke + pic * (1.0 - a);
+}
+
+technique Update
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSUpdate(v_in);
+	}
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSDraw(v_in);
+	}
+}
