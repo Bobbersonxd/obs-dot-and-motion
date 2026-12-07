@@ -59,6 +59,20 @@ gs_texture_t *mt_memory_texture(struct mt_memory *m);
 // before drawing with another technique of motion-trail.effect (OpenGL wants these set in every pass)
 void mt_memory_draw_values(gs_effect_t *e);
 
+// A picture kept from frame to frame (two buffers in turns, half floats): Strobe, Heat Map, Pushable Dots
+struct mt_keep {
+	gs_texrender_t *state[2];
+	int now;
+	bool have;
+};
+void mt_keep_init(struct mt_keep *k);
+void mt_keep_free(struct mt_keep *k);
+// the last result (NULL before the first)
+gs_texture_t *mt_keep_texture(struct mt_keep *k);
+// draws `technique` into the other buffer (`e`'s "state" is set to the last result, or to `start` before
+// the first) and makes it the result
+bool mt_keep_step(struct mt_keep *k, gs_effect_t *e, const char *technique, uint32_t w, uint32_t h, gs_texture_t *start);
+
 // the filters (one file each)
 extern struct obs_source_info mt_dot_image;
 extern struct obs_source_info mt_motion_trail;
@@ -67,3 +81,5 @@ extern struct obs_source_info mt_colour_map;
 extern struct obs_source_info mt_echo;
 extern struct obs_source_info mt_outline;
 extern struct obs_source_info mt_reveal;
+extern struct obs_source_info mt_strobe;
+extern struct obs_source_info mt_heat;

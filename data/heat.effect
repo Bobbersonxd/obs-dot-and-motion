@@ -1,0 +1,74 @@
+// Heat Map: places where things move slowly warm up and glow; they cool down again when left alone, so the
+// paths walked over a stream show up. Update keeps the heat (r); Draw colours it.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;   // the picture now
+uniform texture2d state;   // r: heat 0..1
+uniform texture2d moving;  // the motion memory: g is how much each pixel is moving now
+uniform float warm;        // heat added this frame where something moves fully
+uniform float cool;        // heat lost this frame
+uniform float first;       // 1: start cold
+uniform float palette_id;  // 1..6
+uniform float amount;      // how strongly the heat colours the picture
+uniform float only_heat;   // 1: the heat alone (cold parts see-through)
+
+#include "mt-palettes.effect"
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float4 PSUpdate(VertData v_in) : TARGET
+{
+	float h = first > 0.5 ? 0.0 : state.Sample(smp, v_in.uv).r;
+	float m = saturate(moving.Sample(smp, v_in.uv).g * 1.5);
+	h = saturate(h + warm * m - cool);
+	return float4(h, h, h, 1.0);
+}
+
+float4 PSDraw(VertData v_in) : TARGET
+{
+	float4 pic = image.Sample(smp, v_in.uv);
+	float h = state.Sample(smp, v_in.uv).r;
+	// a soft start, so a little heat is a faint tint and a lot is a full glow
+	float k = smoothstep(0.0, 0.35, h) * amount;
+	float3 heat = mt_palette(0.15 + 0.85 * h, palette_id);
+	if (only_heat > 0.5)
+		return float4(heat * k, k);
+	// (a mix, not a lighten: the heat has to show on white walls too)
+	float3 rgb = lerp(pic.rgb, heat * pic.a, k);
+	return float4(rgb, pic.a);
+}
+
+technique Update
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSUpdate(v_in);
+	}
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSDraw(v_in);
+	}
+}

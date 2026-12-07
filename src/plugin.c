@@ -25,6 +25,8 @@ bool obs_module_load(void)
 	obs_register_source(&mt_outline);
 	obs_register_source(&mt_colour_map);
 	obs_register_source(&mt_reveal);
+	obs_register_source(&mt_strobe);
+	obs_register_source(&mt_heat);
 	blog(LOG_INFO, "[dot-and-motion] Dot and Motion %s loaded (7 filters)", DAM_VERSION);
 	return true;
 }

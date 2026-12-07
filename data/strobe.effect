@@ -1,0 +1,87 @@
+// Strobe Poses: every so often, what is moving is stamped in place and left to fade, so a moving arm leaves a
+// fan of poses, like an old stop-motion photograph. Update adds the stamps; Draw puts it together.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;   // the picture now
+uniform texture2d state;   // the stamps so far (alpha multiplied in; alpha fades with age)
+uniform texture2d moving;  // the motion memory: g is how much each pixel is moving now
+uniform float keep;        // how much of the stamps is left after this frame
+uniform float stamp;       // 1: stamp what is moving now
+uniform float first;       // 1: start with no stamps
+uniform float background;  // 0: the picture, 1: the picture darkened, 2: nothing
+uniform float palette_id;  // 0: the picture's colours, 1..6 a palette (by age: fresh = bright end)
+uniform float one_colour;  // 1: stamps in `colour`
+uniform float4 colour;
+
+#include "mt-palettes.effect"
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float4 now_moving(float2 uv)
+{
+	float m = saturate(moving.Sample(smp, uv).g * 1.5);
+	return image.Sample(smp, uv) * m;
+}
+
+float4 PSUpdate(VertData v_in) : TARGET
+{
+	float4 old = first > 0.5 ? float4(0.0, 0.0, 0.0, 0.0) : state.Sample(smp, v_in.uv) * keep;
+	if (stamp < 0.5)
+		return old;
+	float4 c = now_moving(v_in.uv);
+	return c + old * (1.0 - c.a);
+}
+
+float4 PSDraw(VertData v_in) : TARGET
+{
+	float4 pic = image.Sample(smp, v_in.uv);
+	float4 bg = background < 0.5 ? pic : (background < 1.5 ? float4(pic.rgb * 0.3, pic.a) : float4(0.0, 0.0, 0.0, 0.0));
+	float4 st = state.Sample(smp, v_in.uv);
+	if (st.a > 0.001) {
+		float3 rgb = st.rgb / st.a;
+		float lum = max(rgb.r, max(rgb.g, rgb.b));
+		if (one_colour > 0.5)
+			rgb = colour.rgb * (0.35 + 0.65 * lum);
+		else if (palette_id > 0.5)
+			rgb = mt_palette(st.a * (0.4 + 0.6 * lum), palette_id);
+		st = float4(rgb * st.a, st.a);
+	}
+	float4 o = st + bg * (1.0 - st.a);
+	float4 live = now_moving(v_in.uv);
+	return live + o * (1.0 - live.a);
+}
+
+technique Update
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSUpdate(v_in);
+	}
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSDraw(v_in);
+	}
+}

@@ -226,3 +226,36 @@ void mt_memory_draw_values(gs_effect_t *e)
 	mt_setf(e, "aspect", 1.0f);
 	mt_setf(e, "fade_k", 0.0f);
 }
+
+void mt_keep_init(struct mt_keep *k)
+{
+	obs_enter_graphics();
+	k->state[0] = gs_texrender_create(GS_RGBA16F, GS_ZS_NONE);
+	k->state[1] = gs_texrender_create(GS_RGBA16F, GS_ZS_NONE);
+	obs_leave_graphics();
+}
+
+void mt_keep_free(struct mt_keep *k)
+{
+	obs_enter_graphics();
+	gs_texrender_destroy(k->state[0]);
+	gs_texrender_destroy(k->state[1]);
+	obs_leave_graphics();
+}
+
+gs_texture_t *mt_keep_texture(struct mt_keep *k)
+{
+	return k->have ? gs_texrender_get_texture(k->state[k->now]) : NULL;
+}
+
+bool mt_keep_step(struct mt_keep *k, gs_effect_t *e, const char *technique, uint32_t w, uint32_t h, gs_texture_t *start)
+{
+	gs_texture_t *was = mt_keep_texture(k);
+	mt_settex(e, "state", was ? was : start);
+	int next = 1 - k->now;
+	if (!mt_draw_into(k->state[next], w, h, e, technique, start))
+		return false;
+	k->now = next;
+	k->have = true;
+	return true;
+}
