@@ -259,3 +259,13 @@ bool mt_keep_step(struct mt_keep *k, gs_effect_t *e, const char *technique, uint
 	k->have = true;
 	return true;
 }
+
+void mt_add_shapes(obs_properties_t *props)
+{
+	static const char *shapes[] = {"Shape.Circle", "Shape.Square", "Shape.Diamond", "Shape.Hexagon", "Shape.Triangle",
+				       "Shape.Plus",   "Shape.Ring",   "Shape.Star",    "Shape.Print",   "Shape.Text"};
+	obs_property_t *p = obs_properties_add_list(props, "shape", obs_module_text("Shape"), OBS_COMBO_TYPE_LIST,
+						    OBS_COMBO_FORMAT_INT);
+	for (int i = 0; i < 10; i++)
+		obs_property_list_add_int(p, obs_module_text(shapes[i]), i);
+}

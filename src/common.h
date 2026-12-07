@@ -29,6 +29,8 @@ bool mt_new_frame(uint64_t *last, float *dt);
 // Palettes: "Colours" lists. The shader's palette ids are 1..6 (Thermal .. Amber), in mt-palettes.effect.
 #define MT_PALETTES 6
 void mt_add_palettes(obs_property_t *list, int first_value);
+// "Dot shape" list, setting "shape": the ids of mt-shapes.effect (as Dot Image's)
+void mt_add_shapes(obs_properties_t *props);
 
 #define MT_SMALL_W 128
 #define MT_SMALL_H 64

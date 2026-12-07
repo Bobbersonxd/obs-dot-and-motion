@@ -13,7 +13,7 @@ struct push {
 	bool fresh;
 	uint32_t w, h, cols, rows;
 	uint64_t frame;
-	float pitch, strength, settle, sensitivity, dot_size;
+	float pitch, strength, settle, sensitivity, dot_size, shape;
 	bool by_bright, backdrop;
 	float palette, one_colour;
 	struct vec4 colour;
@@ -39,6 +39,7 @@ static void push_update(void *data, obs_data_t *s)
 	p->sensitivity = (float)obs_data_get_double(s, "sensitivity");
 	p->dot_size = (float)obs_data_get_double(s, "push_dot_size");
 	p->by_bright = obs_data_get_bool(s, "by_bright");
+	p->shape = (float)obs_data_get_int(s, "shape");
 	p->backdrop = obs_data_get_int(s, "push_backdrop") == 1;
 	p->mem.steady = obs_data_get_bool(s, "steady");
 	long long pal = obs_data_get_int(s, "palette");
@@ -105,6 +106,7 @@ static void push_set(struct push *p, gs_texture_t *pic, gs_texture_t *moving, fl
 	mt_setf(e, "damping", 1.2f * k);
 	mt_setf(e, "first", p->fresh ? 1.0f : 0.0f);
 	mt_setf(e, "dot_size", p->dot_size);
+	mt_setf(e, "shape", p->shape);
 	mt_setf(e, "by_bright", p->by_bright ? 1.0f : 0.0f);
 	mt_setf(e, "palette_id", p->palette);
 	mt_setf(e, "one_colour", p->one_colour);
@@ -179,6 +181,7 @@ static obs_properties_t *push_properties(void *data)
 	obs_properties_add_int_slider(props, "push_pitch", obs_module_text("Spacing"), 4, 64, 1);
 	obs_properties_add_float_slider(props, "push_dot_size", obs_module_text("DotSize"), 0.2, 1.0, 0.01);
 	obs_properties_add_bool(props, "by_bright", obs_module_text("ByBright"));
+	mt_add_shapes(props);
 	obs_properties_add_float_slider(props, "push_strength", obs_module_text("Push.Strength"), 0.0, 3.0, 0.01);
 	obs_property_t *p = obs_properties_add_float_slider(props, "settle", obs_module_text("Push.Settle"), 0.2, 10.0, 0.1);
 	obs_property_float_set_suffix(p, " s");
@@ -202,6 +205,7 @@ static void push_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "push_pitch", 14);
 	obs_data_set_default_double(s, "push_dot_size", 0.9);
 	obs_data_set_default_bool(s, "by_bright", true);
+	obs_data_set_default_int(s, "shape", 0);
 	obs_data_set_default_double(s, "push_strength", 1.0);
 	obs_data_set_default_double(s, "settle", 1.5);
 	obs_data_set_default_double(s, "sensitivity", 0.5);

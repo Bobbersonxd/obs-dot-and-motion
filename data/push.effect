@@ -20,8 +20,10 @@ uniform float palette_id;  // 0: the picture's colours, 1..6 a palette
 uniform float one_colour;
 uniform float4 colour;
 uniform float backdrop;    // 1: black between the dots
+uniform float shape;       // mt-shapes.effect ids
 
 #include "mt-palettes.effect"
+#include "mt-shapes.effect"
 
 sampler_state smp {
 	Filter   = Linear;
@@ -92,8 +94,8 @@ float4 PSDraw(VertData v_in) : TARGET
 {
 	float2 p = v_in.uv * size;
 	float2 cell = floor(p / pitch);
-	float best = 1e9;
-	float4 found = float4(0.0, 0.0, 0.0, 0.0);
+	float best = 0.0;
+	float2 found = float2(0.0, 0.0);
 	for (float j = -3.0; j < 3.5; j += 1.0) {
 		for (float i = -3.0; i < 3.5; i += 1.0) {
 			float2 n = cell + float2(i, j);
@@ -101,24 +103,25 @@ float4 PSDraw(VertData v_in) : TARGET
 				continue;
 			float2 home = (n + 0.5) * pitch;
 			float2 at = home + state.Sample(exact, (n + 0.5) / grid).rg;
-			float d = length(p - at);
-			if (d < best && d < pitch * 0.75) {
+			float2 q = (p - at) / pitch;
+			if (abs(q.x) < 0.6 && abs(q.y) < 0.6) {
 				float4 c = image.Sample(smp, home / size);
 				float lum = max(c.r, max(c.g, c.b));
-				float r = pitch * 0.5 * dot_size * (by_bright > 0.5 ? sqrt(saturate(lum)) : 1.0);
-				if (d < r + 0.5) {
-					best = d;
-					float edge = saturate(r + 0.5 - d);
-					found = float4(home, edge, 1.0);
+				float s = dot_size * (by_bright > 0.5 ? sqrt(saturate(lum)) : 1.0);
+				// the dot that covers it most wins (the nearer one if two cover it fully)
+				float k = mt_dot_cover(q, shape, s, lum) - length(q) * 0.01;
+				if (k > best) {
+					best = k;
+					found = home;
 				}
 			}
 		}
 	}
 	float4 back = backdrop > 0.5 ? float4(0.0, 0.0, 0.0, 1.0) : float4(0.0, 0.0, 0.0, 0.0);
-	if (found.a < 0.5)
+	if (best <= 0.0)
 		return back;
-	float4 c = dot_colour(found.xy);
-	float a = c.a * found.z;
+	float4 c = dot_colour(found);
+	float a = c.a * saturate(best + 0.01);
 	return float4(c.rgb * a, a) + back * (1.0 - a);
 }
 

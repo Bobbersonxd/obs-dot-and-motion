@@ -1,0 +1,52 @@
+// Dot shapes shared by Pushable Dots and Flying Dots (the same as Dot Image's, in dotimage.effect).
+// Shape ids: 0 circle, 1 square, 2 diamond, 3 hexagon, 4 triangle, 5 plus, 6 ring, 7 star, 8 by brightness, 9 text.
+
+// How far a point is from the dot's middle: each shape is solid up to 0.32 and gone at 0.5.
+// q: from the middle, -0.5 to 0.5, y downwards.
+float mt_shape_d(float2 q, float s)
+{
+	float2 a = abs(q);
+	if (s < 0.5) return length(q);                                             // circle
+	if (s < 1.5) return max(a.x, a.y) * 1.1;                                   // square
+	if (s < 2.5) return a.x + a.y;                                             // diamond
+	if (s < 3.5) return max(a.x * 0.866 + a.y * 0.5, a.y) * 1.05;              // hexagon
+	if (s < 4.5) { float y = -q.y - 0.1; return max(a.x * 0.866 + y * 0.5, -y) * 1.9; } // triangle
+	if (s < 5.5) return min(max(a.x * 2.8, a.y), max(a.x, a.y * 2.8));         // plus
+	if (s < 6.5) return 0.2 + abs(length(q) - 0.33) * 3.0;                     // ring
+	float f = 0.62 + 0.38 * cos(5.0 * atan2(q.x, q.y));                        // star
+	return length(q) / max(f, 0.05);
+}
+
+// Text art: a character per dot, darker to brighter: . : - = + * # % @
+// 5 x 6 bitmaps, top row first; each split in two 15-bit halves so plain floats can hold them.
+float mt_glyph(float2 pc, float b)
+{
+	float g = clamp(floor(b * 9.0), 0.0, 8.0);
+	float lo = 0.0;
+	float hi = 4096.0;
+	if (g > 7.5)      { lo = 30254.0; hi = 30765.0; }
+	else if (g > 6.5) { lo = 11872.0; hi = 26436.0; }
+	else if (g > 5.5) { lo = 32064.0; hi = 11242.0; }
+	else if (g > 4.5) { lo = 15008.0; hi = 21983.0; }
+	else if (g > 3.5) { lo = 4224.0;  hi = 4255.0; }
+	else if (g > 2.5) { lo = 31744.0; hi = 992.0; }
+	else if (g > 1.5) { lo = 0.0;     hi = 14.0; }
+	else if (g > 0.5) { lo = 128.0;   hi = 128.0; }
+	float2 q = (pc - float2(0.1, 0.05)) / float2(0.8, 0.9);
+	if (q.x < 0.0 || q.y < 0.0 || q.x >= 1.0 || q.y >= 1.0) return 0.0;
+	float bit = floor(q.y * 6.0) * 5.0 + floor(q.x * 5.0);
+	float half_ = lo;
+	if (bit > 14.5) { half_ = hi; bit -= 15.0; }
+	return floor(fmod(floor(half_ / exp2(bit) + 0.001), 2.0) + 0.5);
+}
+
+// how much of a dot of shape `s` covers point q (from its middle, in dots: -0.5..0.5), the dot `size` big
+// (1 = neighbours just touch) and `b` bright (picks the character for text and the shape for print)
+float mt_dot_cover(float2 q, float s, float size, float b)
+{
+	if (s > 8.5)
+		return (abs(q.x) < 0.5 && abs(q.y) < 0.5) ? mt_glyph(q + 0.5, b) * step(0.04, b) : 0.0;
+	float sh = s;
+	if (sh > 7.5) { sh = 1.0; if (b < 0.6) sh = 2.0; if (b < 0.3) sh = 5.0; }  // like print
+	return 1.0 - smoothstep(0.32, 0.5, mt_shape_d(q / max(size, 0.001), sh));
+}
