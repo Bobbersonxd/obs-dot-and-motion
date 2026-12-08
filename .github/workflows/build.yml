@@ -58,6 +58,20 @@ jobs:
           Copy-Item README.md, LICENSE stage/dot-and-motion/
           New-Item -ItemType Directory dist | Out-Null
           Compress-Archive -Path stage/dot-and-motion -DestinationPath "dist/dot-and-motion-$ver-windows-x64.zip"
+      - name: Installer (Inno Setup)
+        run: |
+          $ver = (Get-Content buildspec.json -Raw | ConvertFrom-Json).version
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Q "/DVERSION=$ver" "/DSTAGE=$PWD\stage" "/O$PWD\dist" installer\windows.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          # run it silently, as a user would, and check the plugin landed where OBS looks
+          $setup = Get-ChildItem dist -Filter *-installer.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          $dll = "$env:ProgramData\obs-studio\plugins\dot-and-motion\bin\64bit\dot-and-motion.dll"
+          $fx = "$env:ProgramData\obs-studio\plugins\dot-and-motion\data\fly.effect"
+          if (-not (Test-Path $dll) -or -not (Test-Path $fx)) { Write-Error "the installer did not put the plugin in place"; exit 1 }
+          Write-Output "installed: $dll"
       - name: Draw with it inside a real OBS (Direct3D 11, software adapter)
         env:
           GH_TOKEN: ${{ github.token }}
