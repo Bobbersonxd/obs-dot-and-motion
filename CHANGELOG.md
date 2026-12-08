@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0
+
+New:
+
+- **Sparks**: moving edges throw off glowing sparks that fly out, fall and burn out.
+- **Sound Pulse**: the picture pulses to the sound of a source you pick (bass only, or any sound).
+- **Flying Dots** styles from the Dot Image app: **Take** (the dots furthest from the movement go first) and
+  **Takes and gives back** (dots fly home to the picture when they fade).
+- **Windows installer**: `dot-and-motion-…-windows-x64-installer.exe` (the zip is still there).
+- New header art.
+
 ## 0.5.0
 
 New:

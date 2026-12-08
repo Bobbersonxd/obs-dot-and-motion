@@ -28,6 +28,8 @@ stack in any order.
 | **Pushable Dots** | The picture as dots that movement pushes aside like sand; they drift back into place. |
 | **Flying Dots** | Dots light up where things move, and each new one flies in from a nearby dot that is no longer needed. |
 | **Smoke** | Movement gives off smoke in its own colours, which rises, swirls and fades. |
+| **Sparks** | Moving edges throw off glowing sparks that fly out, fall and burn out. |
+| **Sound Pulse** | The picture pulses to the sound of a source you pick (microphone, music, desktop audio). |
 
 And one **scene transition**:
 
@@ -90,6 +92,13 @@ Download the file for your system from the
 <details open>
 <summary><b>Windows</b></summary>
 
+**Installer (easiest):** close OBS, run `dot-and-motion-…-windows-x64-installer.exe`, then start OBS.
+It installs into `C:\ProgramData\obs-studio\plugins\dot-and-motion`, and you can remove it again in
+*Settings > Apps*. Windows may show a "Windows protected your PC" warning because the installer isn't signed:
+click *More info*, then *Run anyway*.
+
+**Or by hand, from the zip:**
+
 1. Unzip `dot-and-motion-…-windows-x64.zip`.
 2. Move the `dot-and-motion` folder into `C:\ProgramData\obs-studio\plugins`
    (create the `plugins` folder if it isn't there).
@@ -104,8 +113,8 @@ Download the file for your system from the
 1. Unzip `dot-and-motion-…-macos-universal.zip`.
 2. Move `dot-and-motion.plugin` into `~/Library/Application Support/obs-studio/plugins`
    (in Finder: Go > Go to Folder…, paste that path; create `plugins` if it isn't there).
-3. The plugin isn't signed by Apple yet, so macOS may block it. If OBS doesn't list Dot Image, run this
-   once in Terminal, then restart OBS:
+3. The plugin isn't signed by Apple, so macOS may block it ("unidentified developer", or the filters simply
+   don't appear). If OBS doesn't list the Dot and Motion filters, run this once in Terminal, then restart OBS:
 
    ```bash
    xattr -dr com.apple.quarantine ~/Library/Application\ Support/obs-studio/plugins/dot-and-motion.plugin
@@ -253,8 +262,8 @@ Each dot keeps the colour of its home, so pushed dots look like sand being moved
 
 | Setting | What it does |
 |---|---|
-| Style | *Flow*: where something starts moving, a dot flies over from a nearby dot that is fading, so the dots follow the movement around. *Gather*: the still picture is made of dots too, and movement pulls them away from it. |
-| The picture fills back in after | Gather only: how long an emptied place waits before its dot comes back (0 = never). |
+| Style | *Flow*: where something starts moving, a dot flies over from a nearby dot that is fading, so the dots follow the movement around. *Gather*: the still picture is made of dots too, and movement pulls the nearest ones away from it. *Take*: as Gather, but the dots furthest from the movement go first, so they stream in from the edges. *Takes and gives back*: as Take, and each dot flies home to its place in the picture when it fades. |
+| The picture fills back in after | Gather and Take: how long an emptied place waits before its dot comes back (0 = never). |
 | Dot spacing, Dot size, Brighter dots are bigger, Dot shape | As in Dot Image. |
 | Fade | How long a dot stays lit after the movement under it stops. |
 | How far a dot may fly | In dots. Further makes longer, more dramatic flights; with nothing in reach, a dot just appears. |
@@ -271,6 +280,31 @@ Each dot keeps the colour of its home, so pushed dots look like sand being moved
 | Swirls at, Size of the swirls | How fast and how big the curls are. |
 | Colours | The picture's own colours, one colour, or a palette (by how thick the smoke is). |
 | Show | Over the picture, or the smoke alone (see-through elsewhere). |
+
+### Sparks
+
+| Setting | What it does |
+|---|---|
+| How many sparks | 0 = none; higher throws more from every moving part. |
+| Thrown at | How fast they fly off, in pixels per second. |
+| Falling | Pull downwards; negative makes them rise like embers. |
+| Burn for, Spark size | How long each lasts (it shrinks and cools meanwhile) and how thick it is. |
+| Colours | Thermal by default (white-hot, cooling through orange to red); the picture's own colours, one colour, or another palette. |
+| Behind the sparks | The picture, the picture darkened, or nothing (see-through, for stacking). |
+
+### Sound Pulse
+
+Put it on what should pulse (a camera, a scene, a Dot Image source), then pick what to listen to in
+*Pulse to the sound of*: your microphone, *Desktop Audio*, or a music source. The source has to be playing
+(in a scene, or one of OBS's own audio devices).
+
+| Setting | What it does |
+|---|---|
+| Only the bass | On: follows the beat (kick drums, bass). Off: any sound, speech included. |
+| Sensitivity | Raise it if quiet sound barely moves it. |
+| Falls back over | How quickly it settles after each hit. |
+| Swells by, Brightens by | How much bigger and brighter the picture gets on a hit. |
+| Colour flash, Ring around the edges, Flash and ring colour | A wash of colour, and a glowing ring at the edges, on each hit. |
 
 ### Only people (with Background Removal)
 
@@ -327,7 +361,9 @@ cmake --preset windows-x64      # or: cmake --preset macos
 cmake --build build_x64 --config Release      # or: build_macos
 ```
 
-Every push is built and checked on all three systems by GitHub Actions: the filters are loaded into a real
+Every push is built and checked on all three systems by GitHub Actions (on Windows the installer is also built
+with [Inno Setup](https://jrsoftware.org/isinfo.php), from [`installer/windows.iss`](installer/windows.iss), and
+test-installed): the filters are loaded into a real
 copy of OBS and have to draw (Direct3D 11 on Windows, OpenGL on macOS and Linux). Motion Trail and Motion
 Reveal, Strobe Poses and Heat Map must leave still parts see-through on `test/moving.mp4`; the other filters
 must really change their picture; Dot Transition, stopped halfway in each style, must look like neither scene.
