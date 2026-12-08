@@ -14,7 +14,7 @@ MODULE_EXPORT const char *obs_module_name(void)
 
 MODULE_EXPORT const char *obs_module_description(void)
 {
-	return "Dot and Motion: filters for dots, movement and neon looks (Dot Image, Motion Trail, Glow, Echo, Outline, Colour Map, Motion Reveal, Strobe Poses, Heat Map, Pushable Dots, Flying Dots, Smoke, Dot Transition)";
+	return "Dot and Motion: filters for dots, movement and neon looks (Dot Image, Motion Trail, Glow, Echo, Outline, Colour Map, Motion Reveal, Strobe Poses, Heat Map, Pushable Dots, Flying Dots, Smoke, Sparks, Dot Transition)";
 }
 
 bool obs_module_load(void)
@@ -31,7 +31,8 @@ bool obs_module_load(void)
 	obs_register_source(&mt_push);
 	obs_register_source(&mt_fly);
 	obs_register_source(&mt_smoke);
+	obs_register_source(&mt_sparks);
 	obs_register_source(&mt_dot_transition);
-	blog(LOG_INFO, "[dot-and-motion] Dot and Motion %s loaded (12 filters and a transition)", DAM_VERSION);
+	blog(LOG_INFO, "[dot-and-motion] Dot and Motion %s loaded (13 filters and a transition)", DAM_VERSION);
 	return true;
 }

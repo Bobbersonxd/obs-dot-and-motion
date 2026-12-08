@@ -1,0 +1,115 @@
+// Sparks: movement throws off glowing sparks. The CPU moves the sparks (sparks.c); Slots makes a small
+// picture of where things move (one pixel per cell: colour, a = movement), read back a frame later;
+// Back draws what is behind; Sparks draws each spark as a streak along its flight, added on as light.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;   // the picture now
+uniform texture2d state;   // the motion memory (g: movement)
+uniform float2 size;
+uniform float2 grid;
+uniform float pitch;
+uniform float backdrop;    // 0: the picture, 1: the picture darkened, 2: see-through
+uniform float palette_id;  // 0: the picture's colours, 1..6: by heat (fresh = bright end)
+uniform float one_colour;
+uniform float4 colour;
+
+#include "mt-palettes.effect"
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+struct SparkVert {
+	float4 pos   : POSITION;
+	float4 color : COLOR;
+	float2 uv    : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+SparkVert VSSpark(SparkVert v_in)
+{
+	SparkVert v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.color = v_in.color;
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float4 PSSlots(VertData v_in) : TARGET
+{
+	float2 mid = (floor(v_in.uv * grid) + 0.5) * pitch;
+	float o = pitch * 0.25;
+	float2 p0 = mid / size, p1 = (mid + float2(o, o)) / size, p2 = (mid + float2(-o, -o)) / size;
+	float4 c = (image.Sample(smp, p0) * 2.0 + image.Sample(smp, p1) + image.Sample(smp, p2)) / 4.0;
+	float m = max(state.Sample(smp, p0).g, max(state.Sample(smp, p1).g, state.Sample(smp, p2).g));
+	return float4(saturate(c.rgb / max(c.a, 0.0001)), saturate(m));
+}
+
+float4 PSBack(VertData v_in) : TARGET
+{
+	float4 c = image.Sample(smp, v_in.uv);
+	if (backdrop < 0.5)
+		return c;
+	if (backdrop < 1.5)
+		return float4(c.rgb * 0.3, c.a);
+	return float4(0.0, 0.0, 0.0, 0.0);
+}
+
+// color.rgb: the spark's colour, color.a: how much life it has left
+float4 PSSpark(SparkVert v_in) : TARGET
+{
+	float2 q = v_in.uv * 2.0 - 1.0;
+	float k = saturate(1.0 - length(q));
+	k = k * k;
+	float life = v_in.color.a;
+	float3 rgb = v_in.color.rgb;
+	if (one_colour > 0.5)
+		rgb = colour.rgb;
+	else if (palette_id > 0.5)
+		rgb = mt_palette(life, palette_id);
+	// a hot white core while young
+	rgb = lerp(rgb, float3(1.0, 1.0, 1.0), saturate(k * life - 0.3));
+	float a = k * life;
+	return float4(rgb * a, a);
+}
+
+technique Slots
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSSlots(v_in);
+	}
+}
+
+technique Back
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSBack(v_in);
+	}
+}
+
+technique Sparks
+{
+	pass
+	{
+		vertex_shader = VSSpark(v_in);
+		pixel_shader  = PSSpark(v_in);
+	}
+}

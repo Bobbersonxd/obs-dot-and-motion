@@ -114,6 +114,11 @@ jobs:
               "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/$k.rgba" $parts[1]
             if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
           }
+          # Sparks must change the picture
+          $env:CHECK_CHAIN = "motion_trail_sparks"; $env:CHECK_RUN_MS = "3000"; $env:CHECK_EXPECT = "changed"
+          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
+            "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/sparks.rgba" '{"spark_backdrop":1}'
+          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
           # Pushable Dots must change the picture
           $env:CHECK_CHAIN = "motion_trail_push"; $env:CHECK_RUN_MS = "2000"; $env:CHECK_EXPECT = "changed"
           ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
@@ -203,6 +208,10 @@ jobs:
               ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
               "$PWD/test/moving.mp4" shots/$name.rgba "$json"
           done
+          # Sparks must change the picture
+          CHECK_CHAIN=motion_trail_sparks CHECK_RUN_MS=3000 CHECK_EXPECT=changed \
+            ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
+            "$PWD/test/moving.mp4" shots/sparks.rgba '{"spark_backdrop":1}'
           # Pushable Dots must change the picture
           CHECK_CHAIN=motion_trail_push CHECK_RUN_MS=2000 CHECK_EXPECT=changed \
             ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
