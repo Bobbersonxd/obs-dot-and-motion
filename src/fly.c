@@ -5,10 +5,13 @@
 // later and the CPU decides where every dot is; the dots are then drawn as squares with their shape cut out.
 #include "common.h"
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define FLY_STYLE_FLOW 0
 #define FLY_STYLE_GATHER 1
+#define FLY_STYLE_TAKE 2 // the picture is dots; movement takes the ones furthest from it first
+#define FLY_STYLE_LOOP 3 // as Take, and a dot flies back to its place in the picture when it fades
 
 struct slot {
 	float level;          // the moving dot here: 0 none .. 1 lit (fading shrinks it)
@@ -16,6 +19,7 @@ struct slot {
 	float fx, fy;         // where its dot is flying in from (pixels)
 	float prog, fly_time; // how far along the flight (1: arrived), and how long it takes
 	float empty;          // Gather: seconds with no dot at all
+	int from;             // Loop: the picture's place this dot was taken from (-1: none)
 	uint8_t r, g, b, mv;  // colour, movement (from the graphics card)
 };
 
@@ -31,6 +35,7 @@ struct fly {
 	size_t vb_dots;
 	struct slot *slot;
 	int *order;
+	float *far; // Take/Loop: each donor's distance from the movement
 	bool fresh;
 	uint32_t w, h, cols, rows;
 	uint64_t frame;
@@ -119,8 +124,10 @@ static void free_grid(struct fly *f)
 	obs_leave_graphics();
 	bfree(f->slot);
 	bfree(f->order);
+	bfree(f->far);
 	f->slot = NULL;
 	f->order = NULL;
+	f->far = NULL;
 	f->staged = -1;
 }
 
@@ -159,6 +166,7 @@ static bool make_grid(struct fly *f)
 	size_t n = (size_t)f->cols * f->rows;
 	f->slot = bzalloc(n * sizeof(struct slot));
 	f->order = bzalloc(n * sizeof(int));
+	f->far = bzalloc(n * sizeof(float));
 	f->stage[0] = gs_stagesurface_create(f->cols, f->rows, GS_RGBA);
 	f->stage[1] = gs_stagesurface_create(f->cols, f->rows, GS_RGBA);
 	struct gs_vb_data *vd = gs_vbdata_create();
@@ -180,11 +188,69 @@ static inline bool moving(const struct slot *s)
 	return s->mv > 64; // a quarter of the way up
 }
 
+// (qsort has no user pointer everywhere; OBS draws every source on its one graphics thread, so this is safe)
+static const float *sort_far;
+
+static int by_far(const void *a, const void *b)
+{
+	float x = sort_far[*(const int *)a], y = sort_far[*(const int *)b];
+	return x < y ? 1 : (x > y ? -1 : 0);
+}
+
+// Take / Loop: the `born` places (in f->order) each take a dot of the still picture, furthest from the
+// movement first, so dots stream in from the edges of the picture
+static void take_furthest(struct fly *f, int born)
+{
+	int cols = (int)f->cols, n = cols * (int)f->rows;
+	// the middle of this frame's movement
+	double mx = 0.0, my = 0.0;
+	for (int k = 0; k < born; k++) {
+		mx += f->order[k] % cols;
+		my += f->order[k] / cols;
+	}
+	mx /= born;
+	my /= born;
+	int *donors = bmalloc((size_t)n * sizeof(int));
+	int nd = 0;
+	for (int i = 0; i < n; i++) {
+		struct slot *o = &f->slot[i];
+		if (o->held > 0.5f && !moving(o) && o->prog >= 1.0f) {
+			double dx = i % cols - mx, dy = i / cols - my;
+			f->far[i] = (float)(dx * dx + dy * dy);
+			donors[nd++] = i;
+		}
+	}
+	sort_far = f->far;
+	qsort(donors, (size_t)nd, sizeof(int), by_far);
+	for (int k = 0; k < born; k++) {
+		struct slot *s = &f->slot[f->order[k]];
+		int i = f->order[k];
+		s->level = 1.0f;
+		s->from = -1;
+		if (k >= nd) {
+			s->prog = 1.0f;
+			continue;
+		}
+		int d = donors[k];
+		struct slot *o = &f->slot[d];
+		o->held = 0.0f;
+		o->empty = 0.0f;
+		s->fx = ((float)(d % cols) + 0.5f) * f->pitch;
+		s->fy = ((float)(d / cols) + 0.5f) * f->pitch;
+		s->prog = 0.0f;
+		s->from = d;
+		float dist = sqrtf((float)((d % cols - i % cols) * (d % cols - i % cols) + (d / cols - i / cols) * (d / cols - i / cols)));
+		s->fly_time = (0.6f + 1.0f * fminf(dist / 40.0f, 1.0f)) * f->flight;
+	}
+	bfree(donors);
+}
+
 // one step of the dots, with this frame's slots (colour + movement) in `px`
 static void simulate(struct fly *f, const uint8_t *px, uint32_t line, float dt)
 {
 	int cols = (int)f->cols, rows = (int)f->rows, n = cols * rows;
-	bool gather = f->style == FLY_STYLE_GATHER;
+	bool take = f->style == FLY_STYLE_TAKE || f->style == FLY_STYLE_LOOP;
+	bool gather = f->style == FLY_STYLE_GATHER || take;
 	for (int y = 0; y < rows; y++)
 		for (int x = 0; x < cols; x++) {
 			const uint8_t *p = px + (size_t)y * line + (size_t)x * 4;
@@ -202,6 +268,7 @@ static void simulate(struct fly *f, const uint8_t *px, uint32_t line, float dt)
 			s->prog = 1.0f;
 			s->fly_time = 1.0f;
 			s->empty = 0.0f;
+			s->from = -1;
 		}
 		f->fresh = false;
 	}
@@ -217,6 +284,7 @@ static void simulate(struct fly *f, const uint8_t *px, uint32_t line, float dt)
 			s->held = 0.0f;
 			s->level = 1.0f;
 			s->prog = 1.0f;
+			s->from = i; // (Loop: it comes back here when it fades)
 			continue;
 		}
 		f->order[born++] = i;
@@ -227,8 +295,10 @@ static void simulate(struct fly *f, const uint8_t *px, uint32_t line, float dt)
 		f->order[i] = f->order[j];
 		f->order[j] = t;
 	}
+	if (take && born > 0)
+		take_furthest(f, born);
 	int reach = (int)f->reach;
-	for (int k = 0; k < born; k++) {
+	for (int k = 0; k < born && !take; k++) {
 		int i = f->order[k];
 		struct slot *s = &f->slot[i];
 		int x = i % cols, y = i / cols;
@@ -268,6 +338,27 @@ static void simulate(struct fly *f, const uint8_t *px, uint32_t line, float dt)
 		float dist = sqrtf((float)best_d);
 		// near dots hop quickly, far ones take longer (0.45 .. 1.6 s, times the setting)
 		s->fly_time = (0.45f + 1.15f * fminf(dist / f->reach, 1.0f)) * f->flight;
+	}
+
+	// Loop: a borrowed dot that has faded flies back to its place in the picture
+	if (f->style == FLY_STYLE_LOOP) {
+		for (int i = 0; i < n; i++) {
+			struct slot *s = &f->slot[i];
+			if (s->from < 0 || moving(s) || s->level > 0.35f || s->prog < 1.0f)
+				continue;
+			struct slot *o = &f->slot[s->from];
+			if (o == s) {
+				s->held = 1.0f; // its own place: it settles back into the picture
+			} else if (o->level <= 0.0f && o->held < 0.5f && !moving(o)) {
+				o->held = 1.0f;
+				o->fx = ((float)(i % cols) + 0.5f) * f->pitch;
+				o->fy = ((float)(i / cols) + 0.5f) * f->pitch;
+				o->prog = 0.0f;
+				o->fly_time = 1.2f * f->flight;
+			}
+			s->level = 0.0f;
+			s->from = -1;
+		}
 	}
 
 	// everything else: moving dots stay lit, the rest fade; flights move on; Gather's picture fills back in
@@ -425,7 +516,8 @@ static bool style_changed(obs_properties_t *props, obs_property_t *p, obs_data_t
 {
 	UNUSED_PARAMETER(p);
 	obs_property_set_visible(obs_properties_get(props, "fly_refill"),
-				 obs_data_get_int(s, "fly_style") == FLY_STYLE_GATHER);
+				 obs_data_get_int(s, "fly_style") == FLY_STYLE_GATHER ||
+					 obs_data_get_int(s, "fly_style") == FLY_STYLE_TAKE);
 	return true;
 }
 
@@ -444,6 +536,8 @@ static obs_properties_t *fly_properties(void *data)
 						    OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, obs_module_text("Fly.Style.Flow"), FLY_STYLE_FLOW);
 	obs_property_list_add_int(p, obs_module_text("Fly.Style.Gather"), FLY_STYLE_GATHER);
+	obs_property_list_add_int(p, obs_module_text("Fly.Style.Take"), FLY_STYLE_TAKE);
+	obs_property_list_add_int(p, obs_module_text("Fly.Style.Loop"), FLY_STYLE_LOOP);
 	obs_property_set_modified_callback(p, style_changed);
 	p = obs_properties_add_float_slider(props, "fly_refill", obs_module_text("Fly.Refill"), 0.0, 120.0, 1.0);
 	obs_property_float_set_suffix(p, " s");

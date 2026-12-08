@@ -121,7 +121,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
           # Flying Dots, both styles, must change the picture
           $env:CHECK_CHAIN = "motion_trail_fly"; $env:CHECK_RUN_MS = "3000"
-          foreach ($st in 0, 1) {
+          foreach ($st in 0, 1, 2, 3) {
             ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
               "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/fly$st.rgba" "{`"fly_style`":$st,`"shape`":3}"
             if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
@@ -208,7 +208,7 @@ jobs:
             ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
             "$PWD/test/moving.mp4" shots/push.rgba '{"push_strength":2}'
           # Flying Dots, both styles, must change the picture
-          for st in 0 1; do
+          for st in 0 1 2 3; do
             CHECK_CHAIN=motion_trail_fly CHECK_RUN_MS=3000 CHECK_EXPECT=changed \
               ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
               "$PWD/test/moving.mp4" shots/fly$st.rgba "{\"fly_style\":$st,\"shape\":3}"
