@@ -44,6 +44,15 @@ Stacks to start with, on a webcam:
   <img src="docs/images/before-after.png" alt="A portrait before and after the Dot Image filter" width="720">
 </p>
 
+## Motion effects
+
+Two glowing balls looping over a still portrait, about four seconds in, through each motion effect (and Dot
+Transition, halfway from the portrait to another picture):
+
+<p align="center">
+  <img src="docs/images/motion.png" alt="Nine panels: Motion Trail, Strobe Poses, Heat Map, Smoke, Pushable Dots, Flying Dots in Flow and Gather styles, Motion Trail into Echo into Glow, and Dot Transition halfway" width="100%">
+</p>
+
 ## Dot Image looks
 
 <p align="center">
