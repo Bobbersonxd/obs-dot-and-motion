@@ -12,6 +12,7 @@
 //   CHECK_EXPECT     "motion": the still parts must come out see-through and the moving part must not;
 //                     "changed": the result must differ clearly from the picture with no filters
 //   CHECK_SECOND     a video to play as a second source called "mover" (for Motion Reveal's "source")
+//   CHECK_FRAMES     a folder: every frame drawn is also saved there (0000.rgba ...), for animations
 //   CHECK_TRANSITION a transition id: goes from the picture to CHECK_TRANSITION_TO (another picture), stopped at
 //                    CHECK_T (0..1, default 0.5); the result must differ clearly from both pictures
 // It fails (exit 1) if the result is empty or all one colour.
@@ -72,10 +73,15 @@ static int fail(const char *what)
 	return 1;
 }
 
+static bool read_back(gs_texrender_t *tr, uint32_t w, uint32_t h, uint8_t **out);
+
 // draws the source once a video frame for `run_ms` (filters that remember need to see it change) and reads
-// the last result back as RGBA rows (bfree it)
+// the last result back as RGBA rows (bfree it). With CHECK_FRAMES set to a folder, every frame is also saved
+// there as 0000.rgba, 0001.rgba ... (for making animations).
 static bool draw(obs_source_t *src, uint32_t w, uint32_t h, int run_ms, uint8_t **out)
 {
+	const char *frames = getenv("CHECK_FRAMES");
+	int saved = 0;
 	obs_enter_graphics();
 	gs_texrender_t *tr = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
 	obs_leave_graphics();
@@ -93,11 +99,36 @@ static bool draw(obs_source_t *src, uint32_t w, uint32_t h, int run_ms, uint8_t 
 		obs_leave_graphics();
 		if (!began)
 			return false;
+		if (frames && *frames) {
+			uint8_t *px = NULL;
+			obs_enter_graphics();
+			bool ok = read_back(tr, w, h, &px);
+			obs_leave_graphics();
+			if (ok) {
+				char path[1024];
+				snprintf(path, sizeof(path), "%s/%04d.rgba", frames, saved++);
+				FILE *f = fopen(path, "wb");
+				if (f) {
+					fwrite(px, 4, (size_t)w * h, f);
+					fclose(f);
+				}
+				bfree(px);
+			}
+		}
 		if (t >= run_ms)
 			break;
 		os_sleep_ms(33);
 	}
 	obs_enter_graphics();
+	bool ok = read_back(tr, w, h, out);
+	gs_texrender_destroy(tr);
+	obs_leave_graphics();
+	return ok;
+}
+
+// (inside the graphics context)
+static bool read_back(gs_texrender_t *tr, uint32_t w, uint32_t h, uint8_t **out)
+{
 	gs_stagesurf_t *stage = gs_stagesurface_create(w, h, GS_RGBA);
 	gs_stage_texture(stage, gs_texrender_get_texture(tr));
 	uint8_t *px;
@@ -110,8 +141,6 @@ static bool draw(obs_source_t *src, uint32_t w, uint32_t h, int run_ms, uint8_t 
 		gs_stagesurface_unmap(stage);
 	}
 	gs_stagesurface_destroy(stage);
-	gs_texrender_destroy(tr);
-	obs_leave_graphics();
 	return ok;
 }
 

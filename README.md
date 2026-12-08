@@ -53,6 +53,13 @@ Transition, halfway from the portrait to another picture):
   <img src="docs/images/motion.png" alt="Nine panels: Motion Trail, Strobe Poses, Heat Map, Smoke, Pushable Dots, Flying Dots in Flow and Gather styles, Motion Trail into Echo into Glow, and Dot Transition halfway" width="100%">
 </p>
 
+Flying Dots moving: in *Flow* the dots fly over from where the movement was to where it is now; in *Gather*
+they are pulled out of the still picture.
+
+<p align="center">
+  <img src="docs/images/flying-dots.gif" alt="Animation: Flying Dots in Flow and Gather styles following two moving balls" width="100%">
+</p>
+
 ## Dot Image looks
 
 <p align="center">
