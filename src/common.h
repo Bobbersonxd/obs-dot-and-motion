@@ -89,4 +89,5 @@ extern struct obs_source_info mt_push;
 extern struct obs_source_info mt_fly;
 extern struct obs_source_info mt_smoke;
 extern struct obs_source_info mt_sparks;
+extern struct obs_source_info mt_sound;
 extern struct obs_source_info mt_dot_transition;

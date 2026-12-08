@@ -224,6 +224,10 @@ int main(int argc, char **argv)
 	};
 	if (obs_reset_video(&ovi) != OBS_VIDEO_SUCCESS)
 		return fail("obs_reset_video");
+	// audio runs too (nothing is played: there is no output device), so a filter can listen to a source
+	struct obs_audio_info oai = {.samples_per_sec = 48000, .speakers = SPEAKERS_STEREO};
+	if (!obs_reset_audio(&oai))
+		return fail("obs_reset_audio");
 
 	obs_module_t *mod = NULL;
 	if (!open_core("image-source"))
@@ -256,6 +260,9 @@ int main(int argc, char **argv)
 		obs_data_release(ms);
 		if (!mover)
 			return fail("could not create the second source");
+		// playing, as if in a scene (so a filter listening to its sound hears it)
+		obs_source_inc_showing(mover);
+		obs_source_inc_active(mover);
 	}
 	obs_data_t *fs = argc > 5 ? obs_data_create_from_json(argv[5]) : obs_data_create();
 	if (!fs)

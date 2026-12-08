@@ -1,0 +1,53 @@
+// Sound Pulse: the picture pulses with the sound of another source: it swells, brightens, flashes a colour
+// and lights a ring around the edges on each beat.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float level;   // 0..1, the sound right now (smoothed)
+uniform float zoom;    // how much bigger at full sound (0.1 = 10%)
+uniform float bright;  // how much brighter at full sound
+uniform float flash;   // how much of `tint` washes in
+uniform float ring;    // how bright the ring around the edges
+uniform float4 tint;
+uniform float aspect;
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float4 PSPulse(VertData v_in) : TARGET
+{
+	float2 uv = 0.5 + (v_in.uv - 0.5) / (1.0 + zoom * level);
+	float4 c = image.Sample(smp, uv);
+	float3 rgb = c.rgb * (1.0 + bright * level);
+	float lum = dot(c.rgb, float3(0.2126, 0.7152, 0.0722));
+	rgb = lerp(rgb, tint.rgb * (0.3 + lum) * c.a, saturate(flash * level));
+	float2 d = (v_in.uv - 0.5) * 2.0 * float2(aspect, 1.0) / max(aspect, 1.0);
+	float r = smoothstep(0.55, 1.05, length(d)) * ring * level;
+	float a = max(c.a, saturate(r));
+	return float4(saturate(rgb + tint.rgb * r), a);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSPulse(v_in);
+	}
+}
