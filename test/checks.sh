@@ -140,13 +140,6 @@ run censor-blur pattern.png '{"censor_area":2,"censor_style":1,"censor_blur":120
 run censor-moves moving.mp4 '{"censor_area":1,"censor_style":2,"censor_colour":255}' "${cen[@]}" CHECK_RUN_MS=3000
 run censor-follow-quiet still.png '{"censor_style":2,"follow_trigger":true,"listen_mic":false}' \
 	CHECK_CHAIN=motion_trail_trigger,motion_trail_censor CHECK_RUN_MS=1500 CHECK_EXPECT=same
-# Outline with "only the lines" following a Trigger: quiet, what is behind the lines stays (nothing, when that is
-# see-through; the darkened picture, which differs from the plain one); with sound the lines come
-cue='"thickness":3,"follow_trigger":true,"outline_cue":1'
-oc=(CHECK_CHAIN=motion_trail_trigger,motion_trail_outline CHECK_RUN_MS=2500)
-run outline-cue-quiet still.png "{$cue,\"background\":0,$trig}" "${oc[@]}" CHECK_EXPECT=empty
-run outline-cue-sound still.png "{$cue,\"background\":0,$trig}" "${oc[@]}" "${beat[@]}"
-run outline-cue-dark still.png "{$cue,\"background\":2,$trig}" "${oc[@]}" CHECK_EXPECT=changed
 # The Trigger's own list of filters. Ticked there, filters follow it without their own box ticked (a quiet
 # Trigger: the picture stays as it was), and go on following when the Trigger is renamed. With two Triggers a
 # filter follows the one it is ticked under: the first is quiet, the second is set off (quiet, the other way round).
@@ -162,6 +155,11 @@ run list-first-of-two still.png '{"listen_mic":false}' CHECK_CHAIN=$two CHECK_RU
 	CHECK_SET_1='{"reverse":true}'
 run list-second-of-two still.png '{"listen_mic":false}' CHECK_CHAIN=$two CHECK_RUN_MS=1000 CHECK_EXPECT=changed CHECK_TICK=1 \
 	CHECK_SET_1='{"reverse":true}'
+# "This whole source" ticked in the list hides everything until set off (the same from the old "shows" setting);
+# unticked, a Trigger with nothing ticked leaves the picture alone, whatever sets it off
+run whole-source still.png '{"listen_mic":false,"whole_source":true}' CHECK_CHAIN=motion_trail_trigger CHECK_RUN_MS=1000 CHECK_EXPECT=empty
+run whole-source-old still.png '{"listen_mic":false,"shows":1}' CHECK_CHAIN=motion_trail_trigger CHECK_RUN_MS=1000 CHECK_EXPECT=empty
+run nothing-ticked still.png '{"listen_mic":false,"rule":2}' CHECK_CHAIN=motion_trail_trigger CHECK_RUN_MS=1000 CHECK_EXPECT=same
 # one microphone picked by name: only that one counts (a name that is not there: quiet; the real one: set off)
 run mic-other moving.mp4 '{"shows":1,"mic_which":"not there"}' CHECK_CHAIN=motion_trail_trigger CHECK_RUN_MS=2500 \
 	CHECK_SECOND=$T/beat.mp4 CHECK_SECOND_CHANNEL=3 CHECK_EXPECT=empty

@@ -4,7 +4,7 @@
 
 struct heat {
 	obs_source_t *ctx;
-	struct mt_follow follow; // "Follow the Trigger"
+	struct mt_follow follow; // following a Trigger (ticked in its list)
 	gs_effect_t *effect; // heat.effect
 	gs_effect_t *mfx;    // motion-trail.effect
 	gs_texrender_t *cur;
@@ -169,7 +169,6 @@ static obs_properties_t *heat_properties(void *data)
 	obs_property_list_add_int(p, obs_module_text("Heat.Show.Over"), 0);
 	obs_property_list_add_int(p, obs_module_text("Heat.Show.Only"), 1);
 	obs_properties_add_button2(props, "clear", obs_module_text("Heat.Clear"), clear_heat, data);
-	mt_follow_property(props);
 	return props;
 }
 
@@ -184,7 +183,7 @@ static void heat_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "heat_show", 0);
 }
 
-// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+// when ticked in a Trigger's list: the effect shows only as far as the Trigger on this source is set off
 static void heat_render(void *data, gs_effect_t *unused)
 {
 	struct heat *h = data;

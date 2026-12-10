@@ -32,7 +32,7 @@ stack in any order.
 | **Sound Pulse** | The picture pulses to the sound of a source you pick (microphone, music, desktop audio). |
 | **Beat Pop** | On every beat, stars, hearts or a picture of your own (an emoji, a logo) pop up over the picture and fade. |
 | **Censor** | Hides part of the picture behind big pixels, a blur, a bar, or a bar with a word on it ("CENSORED", or your own). |
-| **Trigger** | Makes things appear on cue. Sound, movement, either or both set it off; then every filter on the same source with *Follow the Trigger* ticked shows its effect (and, if you like, the whole source appears). |
+| **Trigger** | Makes things appear on cue. Sound, movement, either or both set it off; then whatever you tick in its list (other filters on the source, or the whole source) shows only while it is set off. |
 
 And one **source**:
 
@@ -47,7 +47,7 @@ And one **scene transition**:
 | **Dot Transition** | The old scene turns into dots, which rain in, pop, ripple out or sweep across into the new scene. |
 
 Stacks to start with, on a webcam:
-- **Trigger** (Set off by: Sound) → **Sparks** + **Glow**, each with *Follow the Trigger* ticked: sparks and glow
+- **Trigger** (Set off by: Sound) → **Sparks** + **Glow**, both ticked in the Trigger's list: sparks and glow
   only while you talk or the music plays.
 - **Motion Trail** (Colours: Neon) → **Dot Image** (Between the dots: see-through): only what moves, in dots.
 - **Motion Trail** (Colours: Neon) → **Echo** (Echoes go: behind) → **Glow**: neon streaks.
@@ -222,7 +222,6 @@ Move about: only what moves shows, then fades.
 | How faint an edge still counts | Higher draws more, fainter lines. |
 | Colours | One colour, Rainbow (by the edge's direction), or a palette. |
 | Behind the lines | Nothing (see-through), the picture, or the picture darkened. |
-| The Trigger brings in | With *Follow the Trigger* ticked. *The whole effect*: the plain picture until the Trigger is set off. *Only the lines*: the filter is always on, without its lines, and the lines appear when the Trigger is set off (with *Nothing* behind the lines: lines that flash up with the sound, and nothing else). |
 
 ### Colour Map
 
@@ -303,7 +302,7 @@ Each dot keeps the colour of its home, so pushed dots look like sand being moved
 | Burn for, Spark size | How long each lasts (it shrinks and cools meanwhile) and how thick it is. |
 | Colours | Thermal by default (white-hot, cooling through orange to red); the picture's own colours, one colour, or another palette. |
 | Behind the sparks | The picture, the picture darkened, or nothing (see-through, for stacking). |
-| Bursts with the Trigger | With a [Trigger](#trigger-and-follow-the-trigger) filter on the same source: more sparks while it is set off, and a burst from all over the picture on every beat of its sound. For sparks on the beat, tick the Trigger's *Only the bass* and *Strength follows the loudness*. 0: the Trigger makes no difference. |
+| Bursts with the Trigger | With a [Trigger](#trigger) filter on the same source: more sparks while it is set off, and a burst from all over the picture on every beat of its sound. For sparks on the beat, tick the Trigger's *Only the bass* and *Strength follows the loudness*. 0: the Trigger makes no difference. |
 
 ### Sound Pulse
 
@@ -348,33 +347,32 @@ Put it on a camera or a scene and play some music.
 | Bar colour, The word, Word colour | For the bar. The word is "CENSORED" unless you type another (letters, numbers and a few signs); it is fitted to the box. |
 | Sensitivity, Stays hidden after the movement for | For *wherever things move*, as in Motion Trail. |
 
-With *Follow the Trigger* ticked and a Trigger set off by sound, the censor comes on while there is sound: a bar
+Ticked in the list of a [Trigger](#trigger) set off by sound, the censor comes on while there is sound: a bar
 over your mouth when you shout, or a whole-picture "BE RIGHT BACK" that shows on cue (Trigger: *The other way
 round* to show it while you are quiet).
 
-### Trigger and "Follow the Trigger"
+### Trigger
 
 The **Trigger** filter makes things appear on cue. On its own it shows nothing: it listens (and watches), and
 other things follow it.
 
 1. Add **Trigger** to a source and pick what sets it off: *Sound*, *Movement*, *Sound or movement*, or
    *Sound and movement together*.
-2. In the Trigger's settings, under **Filters that follow this Trigger**, tick the other Dot and Motion filters
-   on the source that should follow it (or tick **Follow the Trigger** in each filter: the same thing). That filter's effect
+2. In the Trigger's settings, under **What follows this Trigger**, tick the other Dot and Motion filters on the
+   source that should follow it. A ticked filter's effect
    now shows only while the Trigger is set off; the rest of the time the picture looks as if the filter were
    switched off. With movement in the rule, the effect shows only *where* things move.
 
-One Trigger serves every filter on its source, so the sound is set up once. A filter with the box unticked, or
-on a source with no Trigger, works exactly as before.
+One Trigger serves every filter on its source, so the sound is set up once. That list is the only place that says
+what a Trigger controls: a filter that is not ticked there, or on a source with no Trigger, works as it always did.
 
 | Setting | What it does |
 |---|---|
 | Set off by | Sound, movement, either one, or both together (where things move while there is sound). |
-| Hidden until set off | *Only the filters ticked to follow* (the usual choice), or *This whole source too*: then the entire source, with every filter on it whether ticked or not, is hidden until the Trigger is set off (a picture that appears when you talk, a logo that shows on the beat). |
+| What follows this Trigger | The one list of what the Trigger controls, each with a tick box. *This whole source*: the entire source, with every filter on it, is hidden until the Trigger is set off (a picture that appears when you talk, a logo that shows on the beat). Below it, every other Dot and Motion filter on the source: a ticked one shows its effect only while the Trigger is set off. With two Triggers on one source, a filter follows the one it is ticked under (sound for one effect, movement for another). The list is made when the settings open: after adding a filter, click the Trigger again. |
 | Appears as | A fade, growing dots, or a circle opening from the middle. |
 | The other way round | Hides when set off instead (a "be right back" picture that goes away when you talk). |
 | Desktop audio, microphone, which microphone, Discord, another source, Only the bass | What it listens to, as in Sound Pulse. Out of the box: the microphone. |
-| Filters that follow this Trigger | Every other Dot and Motion filter on the source, each with a tick box: link them all from here. It is the same as ticking *Follow the Trigger* in each filter. With two Triggers on one source, a filter follows the one it is ticked under (sound for one effect, movement for another). The list is made when the settings open: after adding a filter, click the Trigger again. |
 | Sound sensitivity | Raise it if your voice doesn't set it off; lower it if background noise does. |
 | Strength follows the loudness | Off: it is on or off, with the fades below. On: louder shows more, beat by beat. |
 | Fades in over, Stays on after the sound stops for, Fades out over | The timing. A longer stay keeps it on through the gaps between words. |

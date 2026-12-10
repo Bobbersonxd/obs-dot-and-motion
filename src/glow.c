@@ -4,7 +4,7 @@
 
 struct glow {
 	obs_source_t *ctx;
-	struct mt_follow follow; // "Follow the Trigger"
+	struct mt_follow follow; // following a Trigger (ticked in its list)
 	gs_effect_t *effect;
 	gs_texrender_t *cur;    // the picture
 	gs_texrender_t *ping;   // the bright parts, small, blurred in turns
@@ -112,7 +112,6 @@ static obs_properties_t *glow_properties(void *data)
 	obs_property_float_set_suffix(p, " px");
 	obs_properties_add_float_slider(props, "threshold", obs_module_text("Glow.Threshold"), 0.0, 1.0, 0.01);
 	obs_properties_add_color(props, "tint", obs_module_text("Glow.Tint"));
-	mt_follow_property(props);
 	return props;
 }
 
@@ -124,7 +123,7 @@ static void glow_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "tint", 0xFFFFFFFF);
 }
 
-// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+// when ticked in a Trigger's list: the effect shows only as far as the Trigger on this source is set off
 static void glow_render(void *data, gs_effect_t *unused)
 {
 	struct glow *g = data;

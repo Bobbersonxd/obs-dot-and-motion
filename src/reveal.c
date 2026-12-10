@@ -5,7 +5,7 @@
 
 struct reveal {
 	obs_source_t *ctx;
-	struct mt_follow follow; // "Follow the Trigger"
+	struct mt_follow follow; // following a Trigger (ticked in its list)
 	gs_effect_t *effect;     // motion-trail.effect: its Update and Reveal techniques
 	gs_texrender_t *cur;     // this source's picture
 	gs_texrender_t *other;   // the moving source's picture, stretched to this one's size
@@ -216,7 +216,6 @@ static obs_properties_t *reveal_properties(void *data)
 	obs_properties_add_bool(props, "steady", obs_module_text("Steady"));
 	obs_properties_add_bool(props, "far_first", obs_module_text("FarFirst"));
 	obs_properties_add_bool(props, "invert", obs_module_text("Reveal.Invert"));
-	mt_follow_property(props);
 	return props;
 }
 
@@ -230,7 +229,7 @@ static void reveal_defaults(obs_data_t *s)
 	obs_data_set_default_bool(s, "invert", false);
 }
 
-// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+// when ticked in a Trigger's list: the effect shows only as far as the Trigger on this source is set off
 static void reveal_render(void *data, gs_effect_t *unused)
 {
 	struct reveal *r = data;

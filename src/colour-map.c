@@ -4,7 +4,7 @@
 
 struct cmap {
 	obs_source_t *ctx;
-	struct mt_follow follow; // "Follow the Trigger"
+	struct mt_follow follow; // following a Trigger (ticked in its list)
 	gs_effect_t *effect;
 	float palette, amount, contrast;
 	bool reverse;
@@ -90,7 +90,6 @@ static obs_properties_t *cmap_properties(void *data)
 	obs_properties_add_float_slider(props, "amount", obs_module_text("ColourMap.Amount"), 0.0, 1.0, 0.01);
 	obs_properties_add_float_slider(props, "contrast", obs_module_text("ColourMap.Contrast"), 0.25, 4.0, 0.05);
 	obs_properties_add_bool(props, "reverse", obs_module_text("ColourMap.Reverse"));
-	mt_follow_property(props);
 	return props;
 }
 
@@ -103,7 +102,7 @@ static void cmap_defaults(obs_data_t *s)
 	obs_data_set_default_bool(s, "reverse", false);
 }
 
-// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+// when ticked in a Trigger's list: the effect shows only as far as the Trigger on this source is set off
 static void cmap_render(void *data, gs_effect_t *unused)
 {
 	struct cmap *c = data;

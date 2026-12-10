@@ -7,7 +7,7 @@ static const char *FLOATS[] = {"pitch", "dot_size", "by_bright", "brightness", "
 
 struct dots {
 	obs_source_t *ctx;
-	struct mt_follow follow; // "Follow the Trigger"
+	struct mt_follow follow; // following a Trigger (ticked in its list)
 	gs_effect_t *effect;
 	float f[N_FLOATS];
 	float shape, palette, one_colour, invert, stagger, clock;
@@ -166,7 +166,6 @@ static obs_properties_t *dots_properties(void *data)
 	obs_properties_add_bool(props, "stagger", obs_module_text("Stagger"));
 	obs_properties_add_float_slider(props, "scanlines", obs_module_text("Scanlines"), 0.0, 1.0, 0.01);
 	obs_properties_add_float_slider(props, "shimmer", obs_module_text("Shimmer"), 0.0, 0.3, 0.005);
-	mt_follow_property(props);
 	return props;
 }
 
@@ -187,7 +186,7 @@ static void dots_defaults(obs_data_t *s)
 	obs_data_set_default_double(s, "shimmer", 0.0);
 }
 
-// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+// when ticked in a Trigger's list: the effect shows only as far as the Trigger on this source is set off
 static void dots_render(void *data, gs_effect_t *unused)
 {
 	struct dots *d = data;

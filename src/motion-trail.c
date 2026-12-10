@@ -4,7 +4,7 @@
 
 struct motion {
 	obs_source_t *ctx;
-	struct mt_follow follow; // "Follow the Trigger"
+	struct mt_follow follow; // following a Trigger (ticked in its list)
 	gs_effect_t *effect;
 	gs_texrender_t *cur; // the picture this frame
 	struct mt_memory mem;
@@ -157,7 +157,6 @@ static obs_properties_t *motion_properties(void *data)
 	p = obs_properties_add_list(props, "colour_by", obs_module_text("ColourBy"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, obs_module_text("ColourBy.Brightness"), 0);
 	obs_property_list_add_int(p, obs_module_text("ColourBy.Age"), 1);
-	mt_follow_property(props);
 	return props;
 }
 
@@ -175,7 +174,7 @@ static void motion_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "colour_by", 1);
 }
 
-// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+// when ticked in a Trigger's list: the effect shows only as far as the Trigger on this source is set off
 static void motion_render(void *data, gs_effect_t *unused)
 {
 	struct motion *m = data;

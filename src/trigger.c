@@ -79,7 +79,7 @@ static void trigger_update(void *data, obs_data_t *s)
 {
 	struct trigger *t = data;
 	t->rule = (int)obs_data_get_int(s, "rule");
-	t->shows = (int)obs_data_get_int(s, "shows");
+	t->shows = obs_data_get_bool(s, "whole_source") ? 1 : 0;
 	t->style = (int)obs_data_get_int(s, "appear_style");
 	t->pitch = (float)obs_data_get_double(s, "appear_pitch");
 	t->reverse = obs_data_get_bool(s, "reverse");
@@ -102,6 +102,13 @@ static void trigger_update(void *data, obs_data_t *s)
 	if (!(t->fade >= 0.1f))
 		t->fade = 0.1f;
 	mt_ears_update(&t->ears, s);
+}
+
+// (before 0.7.2 "the whole source" was a choice called "shows": carried over into the tick box)
+static void carry_over(obs_data_t *s)
+{
+	if (!obs_data_has_user_value(s, "whole_source") && obs_data_get_int(s, "shows") == 1)
+		obs_data_set_bool(s, "whole_source", true);
 }
 
 // ---- the list of filters, in the Trigger's settings: tick the ones that follow this Trigger.
@@ -193,19 +200,23 @@ static void drop_weak(void *weak)
 	obs_weak_source_release(weak);
 }
 
+// The one place that says what the Trigger controls: this whole source, and each filter on it.
 static void add_filter_list(struct trigger *t, obs_properties_t *props)
 {
 	obs_source_t *parent = t ? obs_filter_get_parent(t->ctx) : NULL;
-	if (!parent)
-		return;
-	struct listing l = {t->ctx, obs_source_get_weak_source(t->ctx), obs_properties_create(),
-			    obs_source_get_settings(t->ctx), 0};
-	obs_properties_set_param(props, l.weak, drop_weak); // (the boxes use it; freed with the settings window)
-	obs_source_enum_filters(parent, list_filter, &l);
-	obs_data_release(l.settings);
-	if (!l.n)
-		obs_properties_add_text(l.group, "follow_none", obs_module_text("Trigger.Links.None"), OBS_TEXT_INFO);
-	obs_properties_add_group(props, "follow_list", obs_module_text("Trigger.Links"), OBS_GROUP_NORMAL, l.group);
+	obs_properties_t *group = obs_properties_create();
+	obs_property_t *p = obs_properties_add_bool(group, "whole_source", obs_module_text("Trigger.Links.Source"));
+	obs_property_set_long_description(p, obs_module_text("Trigger.Links.Source.Tip"));
+	if (parent) {
+		struct listing l = {t->ctx, obs_source_get_weak_source(t->ctx), group, obs_source_get_settings(t->ctx), 0};
+		obs_properties_set_param(props, l.weak, drop_weak); // (the boxes use it; freed with the settings window)
+		carry_over(l.settings);
+		obs_source_enum_filters(parent, list_filter, &l);
+		obs_data_release(l.settings);
+		if (!l.n)
+			obs_properties_add_text(group, "follow_none", obs_module_text("Trigger.Links.None"), OBS_TEXT_INFO);
+	}
+	obs_properties_add_group(props, "follow_list", obs_module_text("Trigger.Links"), OBS_GROUP_NORMAL, group);
 }
 
 struct renaming {
@@ -258,6 +269,7 @@ static void *trigger_create(obs_data_t *settings, obs_source_t *source)
 	obs_leave_graphics();
 	mt_memory_init(&t->mem);
 	mt_ears_init(&t->ears);
+	carry_over(settings);
 	trigger_update(t, settings);
 	snprintf(t->name, sizeof(t->name), "%s", obs_source_get_name(source) ? obs_source_get_name(source) : "");
 	signal_handler_connect(obs_source_get_signal_handler(source), "rename", trigger_renamed, t);
@@ -394,9 +406,7 @@ static obs_properties_t *trigger_properties(void *data)
 	obs_property_list_add_int(p, obs_module_text("Trigger.Rule.Either"), RULE_EITHER);
 	obs_property_list_add_int(p, obs_module_text("Trigger.Rule.Both"), RULE_BOTH);
 	obs_property_set_modified_callback(p, rule_changed);
-	p = obs_properties_add_list(props, "shows", obs_module_text("Trigger.Shows"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
-	obs_property_list_add_int(p, obs_module_text("Trigger.Shows.Filters"), 0);
-	obs_property_list_add_int(p, obs_module_text("Trigger.Shows.Source"), 1);
+	add_filter_list(data, props);
 	p = obs_properties_add_list(props, "appear_style", obs_module_text("Trigger.Style"), OBS_COMBO_TYPE_LIST,
 				    OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, obs_module_text("Trigger.Style.Fade"), 0);
@@ -422,14 +432,13 @@ static obs_properties_t *trigger_properties(void *data)
 	p = obs_properties_add_float_slider(props, "fade", obs_module_text("Trigger.MotionFade"), 0.1, 60.0, 0.1);
 	obs_property_float_set_suffix(p, " s");
 	obs_properties_add_bool(props, "steady", obs_module_text("Steady"));
-	add_filter_list(data, props);
 	return props;
 }
 
 static void trigger_defaults(obs_data_t *s)
 {
 	obs_data_set_default_int(s, "rule", RULE_SOUND);
-	obs_data_set_default_int(s, "shows", 0);
+	obs_data_set_default_bool(s, "whole_source", false);
 	obs_data_set_default_int(s, "appear_style", 0);
 	obs_data_set_default_double(s, "appear_pitch", 24.0);
 	obs_data_set_default_bool(s, "reverse", false);

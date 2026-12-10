@@ -272,7 +272,7 @@ void mt_add_shapes(obs_properties_t *props)
 		obs_property_list_add_int(p, obs_module_text(shapes[i]), i);
 }
 
-// ---- "Follow the Trigger"
+// ---- following a Trigger
 
 void mt_follow_free(struct mt_follow *f)
 {
@@ -288,12 +288,6 @@ void mt_follow_update(struct mt_follow *f, obs_data_t *settings)
 {
 	f->on = obs_data_get_bool(settings, "follow_trigger");
 	snprintf(f->name, sizeof(f->name), "%s", obs_data_get_string(settings, "follow_name"));
-}
-
-void mt_follow_property(obs_properties_t *props)
-{
-	obs_property_t *p = obs_properties_add_bool(props, "follow_trigger", obs_module_text("Follow"));
-	obs_property_set_long_description(p, obs_module_text("Follow.Tip"));
 }
 
 void mt_trigger_set_values(gs_effect_t *e, const struct mt_trigger_out *t, gs_texture_t *image, gs_texture_t *plain,

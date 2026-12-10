@@ -2,8 +2,9 @@
 
 ## 0.7.2
 
-- **Outline, following a Trigger: "Only the lines"**. The filter stays on without its lines (see-through, the
-  picture, or the picture darkened, as set), and the lines appear when the Trigger is set off.
+- **Trigger: one list says what it controls.** "What follows this Trigger" now has *This whole source* as its
+  first tick box, then the source's filters. The separate "What appears" choice and the "Follow the Trigger" tick
+  box in each filter are gone; what was set with them is kept.
 
 ## 0.7.1
 

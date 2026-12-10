@@ -7,7 +7,7 @@
 
 struct sound {
 	obs_source_t *ctx;
-	struct mt_follow follow; // "Follow the Trigger"
+	struct mt_follow follow; // following a Trigger (ticked in its list)
 	gs_effect_t *effect;
 	struct mt_ears ears; // what it listens to
 	float level;         // smoothed, 0..1 (graphics thread)
@@ -112,7 +112,6 @@ static obs_properties_t *sound_properties(void *data)
 	obs_properties_add_float_slider(props, "pulse_flash", obs_module_text("Sound.Flash"), 0.0, 1.0, 0.01);
 	obs_properties_add_float_slider(props, "pulse_ring", obs_module_text("Sound.Ring"), 0.0, 2.0, 0.01);
 	obs_properties_add_color(props, "tint", obs_module_text("Sound.Tint"));
-	mt_follow_property(props);
 	return props;
 }
 
@@ -129,7 +128,7 @@ static void sound_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "tint", 0xFFFF40C0); // (ABGR: purple)
 }
 
-// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+// when ticked in a Trigger's list: the effect shows only as far as the Trigger on this source is set off
 static void sound_render(void *data, gs_effect_t *unused)
 {
 	struct sound *s = data;

@@ -129,7 +129,7 @@ bool mt_trigger_find(obs_source_t *parent, const char *name, struct mt_trigger_o
 void mt_trigger_set_values(gs_effect_t *e, const struct mt_trigger_out *t, gs_texture_t *image, gs_texture_t *plain,
 			   uint32_t w, uint32_t h);
 
-// "Follow the Trigger" (setting "follow_trigger", off by default), on every filter: the filter's effect shows
+// Following a Trigger (settings "follow_trigger" and "follow_name", set from the Trigger's own list of filters): the filter's effect shows
 // only as far as the Trigger on the same source is set off; elsewhere the picture is as it was before the
 // filter. With the box unticked, or with no Trigger, nothing here does anything.
 struct mt_follow {
@@ -145,7 +145,6 @@ struct mt_follow {
 };
 void mt_follow_free(struct mt_follow *f);
 void mt_follow_update(struct mt_follow *f, obs_data_t *settings);
-void mt_follow_property(obs_properties_t *props);
 // Around a filter's whole drawing:
 //   if (mt_follow_begin(&x->follow, x->ctx)) { draw(x); mt_follow_end(&x->follow, x->ctx, picture); } else draw(x);
 // `picture` is the picture before the filter if the filter kept one (else NULL: see mt_filter_begin).

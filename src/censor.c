@@ -1,5 +1,5 @@
 // Censor: hides part of the picture behind big pixels, a blur, a bar, or a bar with a word on it ("CENSORED").
-// The part is a box you place, wherever things move, or the whole picture. With "Follow the Trigger" it comes
+// The part is a box you place, wherever things move, or the whole picture. Ticked in a Trigger's list it comes
 // on cue (a bar over your mouth when you shout, say).
 #include "common.h"
 #include <ctype.h>
@@ -35,7 +35,7 @@ static const uint8_t font[][7] = {
 
 struct censor {
 	obs_source_t *ctx;
-	struct mt_follow follow; // "Follow the Trigger"
+	struct mt_follow follow; // following a Trigger (ticked in its list)
 	gs_effect_t *effect;     // censor.effect
 	gs_effect_t *mfx;        // motion-trail.effect: the movement memory
 	gs_texrender_t *cur, *small;
@@ -275,7 +275,6 @@ static obs_properties_t *censor_properties(void *data)
 	p = obs_properties_add_float_slider(props, "fade", obs_module_text("Censor.Fade"), 0.1, 60.0, 0.1);
 	obs_property_float_set_suffix(p, " s");
 	obs_properties_add_bool(props, "steady", obs_module_text("Steady"));
-	mt_follow_property(props);
 	return props;
 }
 
