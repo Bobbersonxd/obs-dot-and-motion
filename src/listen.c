@@ -190,3 +190,15 @@ void mt_ears_properties(obs_properties_t *props)
 	obs_enum_sources(add_audio, p);
 	obs_properties_add_bool(props, "bass", obs_module_text("Sound.Bass"));
 }
+
+bool mt_beat_step(struct mt_beat *b, float loud, float seconds)
+{
+	b->since += seconds;
+	bool beat = loud > 0.25f && loud > b->slow + 0.12f && b->since > 0.12f;
+	b->slow += (loud - b->slow) * fminf(1.0f, seconds / 0.25f);
+	if (beat) {
+		b->since = 0.0f;
+		b->slow = loud;
+	}
+	return beat;
+}

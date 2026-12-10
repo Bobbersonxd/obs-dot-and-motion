@@ -31,7 +31,10 @@ run() { # name, picture, settings JSON, then VAR=value ... for render-check
 		fi
 		echo "FAILED  $name (exit code $code, try $try)"
 		grep -aE '^(FAIL|CRASH|  |motion:|changed:|transition:)' "$SHOTS/$name.log" | head -40
-		grep -aq '^FAIL' "$SHOTS/$name.log" || { echo "  (no FAIL line: it crashed or was stopped; the log ends:)"; tail -5 "$SHOTS/$name.log"; }
+		grep -aq '^FAIL' "$SHOTS/$name.log" || {
+			echo "  (no FAIL line: it crashed or was stopped; before that the log said:)"
+			grep -avE '^(CRASH|  )' "$SHOTS/$name.log" | tail -12
+		}
 		cp "$SHOTS/$name.log" "$SHOTS/$name.try$try.log"
 	done
 	failed+=("$name")
@@ -97,6 +100,30 @@ run follow-quiet moving.mp4 '{"follow_trigger":true,"listen_mic":false}' CHECK_C
 run follow-sound moving.mp4 "{\"follow_trigger\":true,\"source\":\"mover\",$trig}" CHECK_CHAIN=$all CHECK_RUN_MS=3000 \
 	CHECK_EXPECT=changed "${beat[@]}"
 run follow-no-trigger still.png '{"follow_trigger":true}' CHECK_CHAIN=motion_trail_colour_map CHECK_RUN_MS=1000 CHECK_EXPECT=changed
+# Beat Pop: on each beat of a second source's sound (pulses) shapes, or a picture, pop up; nothing when quiet
+pulses=(CHECK_SECOND="$T/beats.mp4")
+popj='"audio_source":"mover","listen_desktop":false,"pop_count":6'
+run pop still.png "{$popj}" CHECK_CHAIN=motion_trail_pop CHECK_RUN_MS=2300 CHECK_EXPECT=changed "${pulses[@]}"
+run pop-picture still.png "{$popj,\"pop_image\":\"$T/pattern.png\",\"pop_size\":200}" CHECK_CHAIN=motion_trail_pop \
+	CHECK_RUN_MS=2300 CHECK_EXPECT=changed "${pulses[@]}"
+run pop-quiet still.png '{"listen_desktop":false}' CHECK_CHAIN=motion_trail_pop CHECK_RUN_MS=1500 CHECK_EXPECT=same
+# Sparks with "Bursts with the Trigger": a still picture throws sparks on each beat; with it at 0, none
+bursts=(CHECK_CHAIN=motion_trail_trigger,motion_trail_sparks CHECK_RUN_MS=2200 "${pulses[@]}")
+run sparks-burst still.png "{$trig,\"spark_burst\":5,\"spark_size\":10,\"by_loudness\":true,\"release\":0.15}" \
+	"${bursts[@]}" CHECK_EXPECT=changed
+run sparks-no-burst still.png "{$trig,\"by_loudness\":true,\"release\":0.15}" "${bursts[@]}" CHECK_EXPECT=same
+# Talking Avatar (a source): one picture when quiet, another while there is sound
+av="\"avatar_quiet\":\"$T/pattern.png\",\"avatar_talking\":\"$T/still.png\",\"listen_mic\":false,\"audio_source\":\"mover\""
+run avatar-quiet still.png "{$av}" CHECK_SOURCE=dot_and_motion_avatar CHECK_RUN_MS=500
+run avatar-talking still.png "{$av}" CHECK_SOURCE=dot_and_motion_avatar CHECK_RUN_MS=1500 "${beat[@]}"
+if [ -f "$SHOTS/avatar-quiet.rgba" ] && [ -f "$SHOTS/avatar-talking.rgba" ] && { [ -z "${ONLY:-}" ] || [[ avatar =~ $ONLY ]]; }; then
+	if cmp -s "$SHOTS/avatar-quiet.rgba" "$SHOTS/avatar-talking.rgba"; then
+		echo "FAILED  avatar: quiet and talking look the same"
+		failed+=(avatar)
+	else
+		echo "ok      avatar  quiet and talking differ"
+	fi
+fi
 # Dot Transition, each style halfway: unlike either picture
 for st in 0 1 2 3; do
 	run transition$st pattern.png "{\"transition_style\":$st}" CHECK_TRANSITION=dot_and_motion_transition \

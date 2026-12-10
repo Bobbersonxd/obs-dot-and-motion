@@ -16,6 +16,8 @@
 //   CHECK_SECOND     a video to play as a second source called "mover" (for Motion Reveal's "source")
 //   CHECK_SECOND_CHANNEL  also put "mover" on this OBS audio channel (1 = Desktop Audio, 3 = Mic/Aux), so it
 //                    plays as if it were that device
+//   CHECK_SOURCE     a source id (of the plugin): that source is made with the settings JSON and drawn, in place
+//                    of the picture with filters on it (the picture argument is not used)
 //   CHECK_FRAMES     a folder: every frame drawn is also saved there (0000.rgba ...), for animations
 //   CHECK_TRANSITION a transition id: goes from the picture to CHECK_TRANSITION_TO (another picture), stopped at
 //                    CHECK_T (0..1, default 0.5); the result must differ clearly from both pictures
@@ -306,7 +308,15 @@ int main(int argc, char **argv)
 	obs_data_set_string(is, video ? "local_file" : "file", argv[3]);
 	obs_data_set_bool(is, "is_local_file", true);
 	obs_data_set_bool(is, "looping", true);
-	obs_source_t *src = obs_source_create(video ? "ffmpeg_source" : "image_source", "picture", is, NULL);
+	const char *own = env_or("CHECK_SOURCE", "");
+	obs_source_t *src = *own ? NULL : obs_source_create(video ? "ffmpeg_source" : "image_source", "picture", is, NULL);
+	if (*own) {
+		obs_data_t *os = argc > 5 ? obs_data_create_from_json(argv[5]) : obs_data_create();
+		src = obs_source_create(own, "picture", os, NULL);
+		obs_data_release(os);
+		if (!src)
+			return fail("could not create the source");
+	}
 	// shown, as in a scene (filters hear about it too, and a video plays)
 	obs_source_inc_showing(src);
 	obs_source_inc_active(src);
@@ -339,15 +349,17 @@ int main(int argc, char **argv)
 	int nf = 0;
 	char chain[1024];
 	snprintf(chain, sizeof(chain), "%s", env_or("CHECK_CHAIN", "dotimage_filter"));
-	for (char *id = strtok(chain, ","); id && nf < 24; id = strtok(NULL, ",")) {
+	for (char *id = *own ? NULL : strtok(chain, ","); id && nf < 24; id = strtok(NULL, ",")) {
 		filters[nf] = obs_source_create_private(id, id, fs);
 		if (!filters[nf])
 			return fail("could not create a filter");
 		obs_source_filter_add(src, filters[nf++]);
 	}
-	if (!src || !nf)
+	if (!src || (!nf && !*own))
 		return fail("could not create the source or the filter");
 	os_sleep_ms(video ? 1500 : 400); // a few ticks of the video thread
+	if (*own) // (given time to hear something)
+		os_sleep_ms((uint32_t)atoi(env_or("CHECK_RUN_MS", "0")));
 
 	uint32_t w = obs_source_get_width(src), h = obs_source_get_height(src);
 	if (!w || !h)

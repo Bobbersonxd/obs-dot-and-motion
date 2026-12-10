@@ -104,6 +104,12 @@ void mt_ears_tick(struct mt_ears *e, float seconds); // (from video_tick)
 float mt_ears_loudness(struct mt_ears *e);
 // the tick boxes, the "another source" list and "only the bass"
 void mt_ears_properties(obs_properties_t *props);
+// Beats: true at the moment the loudness (0..1, from mt_ears_loudness) jumps up above what it has been lately
+struct mt_beat {
+	float slow;  // the loudness lately
+	float since; // seconds since the last beat
+};
+bool mt_beat_step(struct mt_beat *b, float loud, float seconds);
 
 // The Trigger (trigger.c): what an enabled Trigger filter on a source says right now.
 struct mt_trigger_out {
@@ -163,4 +169,6 @@ extern struct obs_source_info mt_smoke;
 extern struct obs_source_info mt_sparks;
 extern struct obs_source_info mt_sound;
 extern struct obs_source_info mt_trigger;
+extern struct obs_source_info mt_pop;
+extern struct obs_source_info mt_avatar;
 extern struct obs_source_info mt_dot_transition;

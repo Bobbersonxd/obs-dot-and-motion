@@ -28,6 +28,8 @@ struct sparks {
 	uint64_t frame;
 	uint32_t rng;
 	float amount, speed, gravity, life, spark_size, sensitivity, backdrop;
+	float burst;     // how strongly a Trigger on this source adds to the sparks (0: not at all)
+	float trig_prev; // the Trigger's sound last frame
 	float palette, one_colour;
 	struct vec4 colour;
 };
@@ -43,6 +45,7 @@ static void sparks_update(void *data, obs_data_t *s)
 	struct sparks *k = data;
 	mt_follow_update(&k->follow, s);
 	k->amount = (float)obs_data_get_double(s, "spark_amount");
+	k->burst = (float)obs_data_get_double(s, "spark_burst");
 	k->speed = (float)obs_data_get_double(s, "spark_speed");
 	k->gravity = (float)obs_data_get_double(s, "gravity");
 	k->life = (float)obs_data_get_double(s, "spark_life");
@@ -151,6 +154,32 @@ static void simulate(struct sparks *k, const uint8_t *px, uint32_t line, float d
 		k->p[n++] = s;
 	}
 	k->count = n;
+	// with a Trigger on this source (and "Bursts with the Trigger" up): more sparks while it is set off, and a
+	// burst from all over the picture at the moment it goes off
+	float boost = 1.0f;
+	struct mt_trigger_out trig;
+	if (k->burst > 0.0f && mt_trigger_find(obs_filter_get_parent(k->ctx), &trig)) {
+		boost += k->burst * 2.0f * trig.sound;
+		bool bang = trig.sound >= 0.3f && k->trig_prev < 0.3f;
+		k->trig_prev = trig.sound;
+		for (int i = bang ? (int)(k->burst * 150.0f) : 0; i > 0 && k->count < SPARKS_MAX; i--) {
+			uint32_t x = (uint32_t)(rnd(k) * (float)k->cols), y = (uint32_t)(rnd(k) * (float)k->rows);
+			x = x < k->cols ? x : k->cols - 1;
+			y = y < k->rows ? y : k->rows - 1;
+			const uint8_t *c = px + (size_t)y * line + (size_t)x * 4;
+			struct spark *s = &k->p[k->count++];
+			float a = rnd(k) * 6.2831853f, v = k->speed * 1.6f * (0.3f + 0.7f * rnd(k));
+			s->x = ((float)x + rnd(k)) * SPARK_CELL;
+			s->y = ((float)y + rnd(k)) * SPARK_CELL;
+			s->vx = cosf(a) * v;
+			s->vy = sinf(a) * v - k->speed * 0.5f;
+			s->life = 1.0f;
+			s->span = k->life * (0.5f + rnd(k));
+			s->r = (uint8_t)fminf(255.0f, c[0] * 0.6f + 110.0f);
+			s->g = (uint8_t)fminf(255.0f, c[1] * 0.6f + 110.0f);
+			s->b = (uint8_t)fminf(255.0f, c[2] * 0.6f + 110.0f);
+		}
+	}
 	// throw new ones where things move (each moving cell has a chance, more for more movement)
 	for (uint32_t y = 0; y < k->rows; y++)
 		for (uint32_t x = 0; x < k->cols; x++) {
@@ -158,7 +187,7 @@ static void simulate(struct sparks *k, const uint8_t *px, uint32_t line, float d
 			float m = (float)c[3] / 255.0f;
 			if (m < 0.25f)
 				continue;
-			float want = k->amount * 6.0f * m * dt;
+			float want = k->amount * 6.0f * m * dt * boost;
 			while (want > 0.0f && k->count < SPARKS_MAX) {
 				if (want < 1.0f && rnd(k) > want)
 					break;
@@ -309,6 +338,8 @@ static obs_properties_t *sparks_properties(void *data)
 	obs_property_float_set_suffix(p, " px");
 	obs_properties_add_float_slider(props, "sensitivity", obs_module_text("Sensitivity"), 0.0, 1.0, 0.01);
 	obs_properties_add_bool(props, "steady", obs_module_text("Steady"));
+	p = obs_properties_add_float_slider(props, "spark_burst", obs_module_text("Sparks.Burst"), 0.0, 5.0, 0.01);
+	obs_property_set_long_description(p, obs_module_text("Sparks.Burst.Tip"));
 	p = obs_properties_add_list(props, "palette", obs_module_text("Palette"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, obs_module_text("Palette.Source"), 0);
 	obs_property_list_add_int(p, obs_module_text("Palette.One"), 1);
@@ -327,6 +358,7 @@ static obs_properties_t *sparks_properties(void *data)
 static void sparks_defaults(obs_data_t *s)
 {
 	obs_data_set_default_double(s, "spark_amount", 1.0);
+	obs_data_set_default_double(s, "spark_burst", 0.0);
 	obs_data_set_default_double(s, "spark_speed", 300.0);
 	obs_data_set_default_double(s, "gravity", 500.0);
 	obs_data_set_default_double(s, "spark_life", 1.0);

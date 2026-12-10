@@ -10,6 +10,9 @@ on:
       stress:
         description: Run the Motion Trail check this many extra times (to hunt a rare crash)
         default: "0"
+      symbolize:
+        description: Name these places in OBS's obs.dll (offsets from a CRASH report, e.g. "0x563e7 0x6889f")
+        default: ""
 
 permissions:
   contents: read
@@ -98,6 +101,21 @@ jobs:
           Copy-Item build_x64/Release/render-check.exe obs/bin/64bit/
           $env:CHECK_CORE_BIN = "$PWD/obs/obs-plugins/64bit"
           $env:CHECK_CORE_DATA = "$PWD/obs/data/obs-plugins"
+      - name: Name places in obs.dll (for a crash report)
+        if: ${{ inputs.symbolize != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLACES: ${{ inputs.symbolize }}
+        run: |
+          gh release download $env:OBS_VERSION -R obsproject/obs-studio -p "OBS-Studio-$($env:OBS_VERSION)-Windows-x64-PDBs.zip" -O pdbs.zip
+          Expand-Archive pdbs.zip -DestinationPath obs -Force
+          $sym = "${env:ProgramFiles}\LLVM\bin\llvm-symbolizer.exe"
+          if (-not (Test-Path $sym)) { $sym = (Get-Command llvm-symbolizer -ErrorAction SilentlyContinue).Source }
+          Write-Output "symbolizer: $sym"
+          foreach ($a in $env:PLACES.Split(' ')) {
+            Write-Output "== obs.dll + $a"
+            & $sym --obj="$PWD\obs\bin\64bit\obs.dll" --relative-address -f -C -i -p $a
+          }
       - name: Every check (test/checks.sh)
         shell: bash
         run: |
