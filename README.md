@@ -31,6 +31,7 @@ stack in any order.
 | **Sparks** | Moving edges throw off glowing sparks that fly out, fall and burn out. |
 | **Sound Pulse** | The picture pulses to the sound of a source you pick (microphone, music, desktop audio). |
 | **Beat Pop** | On every beat, stars, hearts or a picture of your own (an emoji, a logo) pop up over the picture and fade. |
+| **Censor** | Hides part of the picture behind big pixels, a blur, a bar, or a bar with a word on it ("CENSORED", or your own). |
 | **Trigger** | Makes things appear on cue. Sound, movement, either or both set it off; then every filter on the same source with *Follow the Trigger* ticked shows its effect (and, if you like, the whole source appears). |
 
 And one **source**:
@@ -332,6 +333,20 @@ Put it on a camera or a scene and play some music.
 | Drifts up at | How fast they float up while fading (negative: they sink). |
 | Where | Anywhere, around the edges (keeps your face clear), or near the middle. |
 | Desktop audio, microphone, Discord, another source, Only the bass, Sensitivity | What it listens to, as in Sound Pulse. Out of the box: the bass of whatever the computer plays. |
+
+### Censor
+
+| Setting | What it does |
+|---|---|
+| Hide it behind | Big pixels, a blur, a bar, or a bar with a word on it. |
+| What to hide | A box you place (across, down, width, height; tick *Oval* for a round one), wherever things move, or the whole picture. It cannot follow a face by itself. |
+| Pixel size, Blur by | How coarse the pixels are, and how strong the blur. |
+| Bar colour, The word, Word colour | For the bar. The word is "CENSORED" unless you type another (letters, numbers and a few signs); it is fitted to the box. |
+| Sensitivity, Stays hidden after the movement for | For *wherever things move*, as in Motion Trail. |
+
+With *Follow the Trigger* ticked and a Trigger set off by sound, the censor comes on while there is sound: a bar
+over your mouth when you shout, or a whole-picture "BE RIGHT BACK" that shows on cue (Trigger: *The other way
+round* to show it while you are quiet).
 
 ### Trigger and "Follow the Trigger"
 

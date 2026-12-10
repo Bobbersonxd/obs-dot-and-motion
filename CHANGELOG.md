@@ -8,6 +8,8 @@ New:
   effects (or a whole source) appear. With the box unticked, filters work exactly as before.
 - **Beat Pop**: stars, hearts or a picture of your own pop up on every beat.
 - **Talking Avatar** (a source): one picture while quiet, another while you talk.
+- **Censor**: big pixels, a blur, a bar or a bar with a word ("CENSORED") over a box you place, wherever things
+  move, or the whole picture.
 - **Sparks** can burst on the beat (*Bursts with the Trigger*).
 
 Under the hood:

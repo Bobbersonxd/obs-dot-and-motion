@@ -171,4 +171,5 @@ extern struct obs_source_info mt_sound;
 extern struct obs_source_info mt_trigger;
 extern struct obs_source_info mt_pop;
 extern struct obs_source_info mt_avatar;
+extern struct obs_source_info mt_censor;
 extern struct obs_source_info mt_dot_transition;

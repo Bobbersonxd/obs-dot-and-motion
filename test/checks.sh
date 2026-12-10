@@ -125,6 +125,15 @@ if [ -f "$SHOTS/avatar-quiet.rgba" ] && [ -f "$SHOTS/avatar-talking.rgba" ] && {
 		echo "ok      avatar  quiet and talking differ"
 	fi
 fi
+# Censor: a bar with the word over a box; big pixels and a blur over the whole picture; a bar wherever things move;
+# and following a quiet Trigger it must leave the picture alone
+cen=(CHECK_CHAIN=motion_trail_censor CHECK_RUN_MS=1500 CHECK_EXPECT=changed)
+run censor-word still.png '{"censor_style":3,"censor_x":38,"censor_y":45,"censor_w":45,"censor_h":16}' "${cen[@]}"
+run censor-pixels pattern.png '{"censor_area":2,"censor_block":60}' "${cen[@]}"
+run censor-blur pattern.png '{"censor_area":2,"censor_style":1,"censor_blur":120}' "${cen[@]}"
+run censor-moves moving.mp4 '{"censor_area":1,"censor_style":2,"censor_colour":255}' "${cen[@]}" CHECK_RUN_MS=3000
+run censor-follow-quiet still.png '{"censor_style":2,"follow_trigger":true,"listen_mic":false}' \
+	CHECK_CHAIN=motion_trail_trigger,motion_trail_censor CHECK_RUN_MS=1500 CHECK_EXPECT=same
 # Dot Transition, each style halfway: unlike either picture
 for st in 0 1 2 3; do
 	run transition$st pattern.png "{\"transition_style\":$st}" CHECK_TRANSITION=dot_and_motion_transition \

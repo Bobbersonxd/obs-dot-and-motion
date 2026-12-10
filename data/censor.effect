@@ -1,0 +1,114 @@
+// Censor: hides part of the picture (a box you place, wherever things move, or all of it) behind big pixels,
+// a blur, a bar, or a bar with a word on it.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform texture2d small;   // the picture much smaller (for the blur)
+uniform texture2d state;   // movement memory (g), for "where things move"
+uniform texture2d word;    // the word: white letters, see-through elsewhere
+uniform float style;       // 0 big pixels, 1 blur, 2 bar, 3 bar with the word
+uniform float area;        // 0 a box, 1 where things move, 2 everything
+uniform float4 box;        // middle x, middle y, width, height (0..1 of the picture)
+uniform float oval;
+uniform float block;       // big pixels: their size in pixels
+uniform float2 size;       // the picture, in pixels
+uniform float2 small_texel;
+uniform float4 bar_colour;
+uniform float4 word_colour;
+uniform float word_aspect; // the word's width / height
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+sampler_state crisp {
+	Filter   = Point;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float4 PSCopy(VertData v_in) : TARGET
+{
+	return image.Sample(smp, v_in.uv);
+}
+
+float4 PSDraw(VertData v_in) : TARGET
+{
+	float2 uv = v_in.uv;
+	float2 px = uv * size;
+	float4 c = image.Sample(smp, uv);
+	float bsize = max(block, 4.0);
+	float2 cell = float2(bsize, bsize);
+	float2 centre = (floor(px / cell) + float2(0.5, 0.5)) * cell / size;
+	// (every texture is read every time: OpenGL drops what a path does not use)
+	float moved = state.Sample(smp, centre).g;
+	// where to censor
+	float2 mid = box.xy;
+	float2 half_ = max(box.zw * 0.5, float2(0.001, 0.001));
+	if (area > 1.5) {
+		mid = float2(0.5, 0.5);
+		half_ = float2(0.5, 0.5);
+	}
+	float2 d = (uv - mid) / half_;
+	float in_box = oval > 0.5 ? step(dot(d, d), 1.0) : step(max(abs(d.x), abs(d.y)), 1.0);
+	float inside = area > 1.5 ? 1.0 : in_box;
+	if (area > 0.5 && area < 1.5)
+		inside = step(0.12, moved);
+	// what to show there
+	float4 big = (image.Sample(smp, centre + float2(-0.25, -0.25) * cell / size) +
+		      image.Sample(smp, centre + float2(0.25, -0.25) * cell / size) +
+		      image.Sample(smp, centre + float2(-0.25, 0.25) * cell / size) +
+		      image.Sample(smp, centre + float2(0.25, 0.25) * cell / size)) * 0.25;
+	float4 blur = small.Sample(smp, uv) * 0.25;
+	blur += (small.Sample(smp, uv + float2(small_texel.x, 0.0)) + small.Sample(smp, uv - float2(small_texel.x, 0.0)) +
+		 small.Sample(smp, uv + float2(0.0, small_texel.y)) + small.Sample(smp, uv - float2(0.0, small_texel.y))) * 0.125;
+	blur += (small.Sample(smp, uv + small_texel) + small.Sample(smp, uv - small_texel) +
+		 small.Sample(smp, uv + float2(small_texel.x, -small_texel.y)) +
+		 small.Sample(smp, uv + float2(-small_texel.x, small_texel.y))) * 0.0625;
+	// the word, as big as fits in the box (with room around it)
+	float2 room = half_ * 2.0 * size * float2(0.86, 0.7);
+	float wh = min(room.y, room.x / word_aspect);
+	float2 wuv = (px - mid * size) / float2(wh * word_aspect, wh) + float2(0.5, 0.5);
+	float letter = word.Sample(crisp, clamp(wuv, 0.0, 1.0)).a;
+	letter *= step(0.0, wuv.x) * step(wuv.x, 1.0) * step(0.0, wuv.y) * step(wuv.y, 1.0);
+	float4 hidden = big;
+	if (style > 2.5 && (area < 0.5 || area > 1.5))
+		hidden = lerp(bar_colour, word_colour, letter);
+	else if (style > 1.5)
+		hidden = bar_colour;
+	else if (style > 0.5)
+		hidden = blur;
+	return lerp(c, hidden, inside);
+}
+
+technique Copy
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSCopy(v_in);
+	}
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSDraw(v_in);
+	}
+}
