@@ -356,7 +356,8 @@ other things follow it.
 
 1. Add **Trigger** to a source and pick what sets it off: *Sound*, *Movement*, *Sound or movement*, or
    *Sound and movement together*.
-2. On any other Dot and Motion filter on the same source, tick **Follow the Trigger**. That filter's effect
+2. In the Trigger's settings, under **Filters that follow this Trigger**, tick the other Dot and Motion filters
+   on the source that should follow it (or tick **Follow the Trigger** in each filter: the same thing). That filter's effect
    now shows only while the Trigger is set off; the rest of the time the picture looks as if the filter were
    switched off. With movement in the rule, the effect shows only *where* things move.
 
