@@ -120,6 +120,7 @@ struct mt_trigger_out {
 	int style;            // 0 a fade, 1 growing dots, 2 a circle opening from the middle
 	float pitch;          // dots: spacing in pixels
 	gs_texture_t *motion; // its movement memory (NULL: none); only good during this draw
+	int beats;            // how many beats its sound has had so far (a jump in loudness, as in Beat Pop)
 };
 // (graphics thread) The Trigger on `parent` called `name`, or with no such Trigger (or no name) the first one
 // that is switched on. False when there is none, or the one meant is switched off.

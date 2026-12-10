@@ -162,6 +162,7 @@ static void draw(struct avatar *a, gs_texture_t *t, uint32_t w, uint32_t h, floa
 	mt_settex(e, "image", t);
 	mt_setf(e, "use_image", 1.0f);
 	mt_setf(e, "shape", 0.0f);
+	mt_setf(e, "outline", 0.0f); // (Direct3D draws nothing unless every value is set)
 	mt_setv4(e, "tint", &tint);
 	while (gs_effect_loop(e, "Draw"))
 		gs_draw_sprite(t, 0, w, h);

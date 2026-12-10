@@ -29,7 +29,8 @@ struct sparks {
 	uint32_t rng;
 	float amount, speed, gravity, life, spark_size, sensitivity, backdrop;
 	float burst;     // how strongly a Trigger on this source adds to the sparks (0: not at all)
-	float trig_prev; // the Trigger's sound last frame
+	int trig_beats;  // the Trigger's beats so far, as of last frame
+	bool trig_known;
 	float palette, one_colour;
 	struct vec4 colour;
 };
@@ -160,8 +161,10 @@ static void simulate(struct sparks *k, const uint8_t *px, uint32_t line, float d
 	struct mt_trigger_out trig;
 	if (k->burst > 0.0f && mt_trigger_find(obs_filter_get_parent(k->ctx), k->follow.name, &trig)) {
 		boost += k->burst * 2.0f * trig.sound;
-		bool bang = trig.sound >= 0.3f && k->trig_prev < 0.3f;
-		k->trig_prev = trig.sound;
+		// (a beat: the sound jumping up, however loud it is overall)
+		bool bang = k->trig_known && trig.beats != k->trig_beats;
+		k->trig_beats = trig.beats;
+		k->trig_known = true;
 		for (int i = bang ? (int)(k->burst * 150.0f) : 0; i > 0 && k->count < SPARKS_MAX; i--) {
 			uint32_t x = (uint32_t)(rnd(k) * (float)k->cols), y = (uint32_t)(rnd(k) * (float)k->rows);
 			x = x < k->cols ? x : k->cols - 1;

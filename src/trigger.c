@@ -24,6 +24,8 @@ struct trigger {
 	float gain, attack, hold, release, pitch, fade, sensitivity;
 	float sound;     // 0..1: how far the sound has set it off
 	float hold_left; // seconds the sound still counts as on
+	struct mt_beat beat;
+	int beats; // beats heard so far (for Sparks' bursts)
 };
 
 static pthread_mutex_t all_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -60,6 +62,7 @@ bool mt_trigger_find(obs_source_t *parent, const char *name, struct mt_trigger_o
 		out->style = t->style;
 		out->pitch = t->pitch;
 		out->motion = t->rule != RULE_SOUND && t->mem.have ? mt_memory_texture(&t->mem) : NULL;
+		out->beats = t->beats;
 		found = true;
 	}
 	pthread_mutex_unlock(&all_lock);
@@ -299,6 +302,8 @@ static void trigger_tick(void *data, float seconds)
 	struct trigger *t = data;
 	mt_ears_tick(&t->ears, seconds);
 	float loud = fminf(1.0f, mt_ears_loudness(&t->ears) * t->gain);
+	if (mt_beat_step(&t->beat, loud, seconds))
+		t->beats++;
 	if (t->by_loudness) {
 		float now = loud * loud;
 		t->sound = now > t->sound ? now : t->sound * expf(-3.0f * seconds / t->release);

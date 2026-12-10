@@ -302,7 +302,7 @@ Each dot keeps the colour of its home, so pushed dots look like sand being moved
 | Burn for, Spark size | How long each lasts (it shrinks and cools meanwhile) and how thick it is. |
 | Colours | Thermal by default (white-hot, cooling through orange to red); the picture's own colours, one colour, or another palette. |
 | Behind the sparks | The picture, the picture darkened, or nothing (see-through, for stacking). |
-| Bursts with the Trigger | With a [Trigger](#trigger-and-follow-the-trigger) filter on the same source: more sparks while it is set off, and a burst from all over the picture each time it goes off. For sparks on the beat, tick the Trigger's *Only the bass* and *Strength follows the loudness*. 0: the Trigger makes no difference. |
+| Bursts with the Trigger | With a [Trigger](#trigger-and-follow-the-trigger) filter on the same source: more sparks while it is set off, and a burst from all over the picture on every beat of its sound. For sparks on the beat, tick the Trigger's *Only the bass* and *Strength follows the loudness*. 0: the Trigger makes no difference. |
 
 ### Sound Pulse
 
