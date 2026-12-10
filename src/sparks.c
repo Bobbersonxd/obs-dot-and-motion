@@ -14,6 +14,7 @@ struct spark {
 
 struct sparks {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect; // sparks.effect
 	gs_effect_t *mfx;    // motion-trail.effect
 	gs_texrender_t *cur, *cells;
@@ -40,6 +41,7 @@ static const char *sparks_name(void *unused)
 static void sparks_update(void *data, obs_data_t *s)
 {
 	struct sparks *k = data;
+	mt_follow_update(&k->follow, s);
 	k->amount = (float)obs_data_get_double(s, "spark_amount");
 	k->speed = (float)obs_data_get_double(s, "spark_speed");
 	k->gravity = (float)obs_data_get_double(s, "gravity");
@@ -111,6 +113,7 @@ static void sparks_destroy(void *data)
 	obs_leave_graphics();
 	mt_memory_free(&k->mem);
 	bfree(k->p);
+	mt_follow_free(&k->follow);
 	bfree(k);
 }
 
@@ -213,7 +216,7 @@ static void set_common(struct sparks *k)
 	mt_setv4(e, "colour", &k->colour);
 }
 
-static void sparks_render(void *data, gs_effect_t *unused)
+static void sparks_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct sparks *k = data;
@@ -317,6 +320,7 @@ static obs_properties_t *sparks_properties(void *data)
 	obs_property_list_add_int(p, obs_module_text("Outline.Background.Picture"), 0);
 	obs_property_list_add_int(p, obs_module_text("Outline.Background.Dark"), 1);
 	obs_property_list_add_int(p, obs_module_text("Outline.Background.None"), 2);
+	mt_follow_property(props);
 	return props;
 }
 
@@ -332,6 +336,18 @@ static void sparks_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "palette", 2); // Thermal: sparks cool from white through orange to red
 	obs_data_set_default_int(s, "colour", 0xFFFFFF);
 	obs_data_set_default_int(s, "spark_backdrop", 0);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void sparks_render(void *data, gs_effect_t *unused)
+{
+	struct sparks *k = data;
+	if (mt_follow_begin(&k->follow, k->ctx)) {
+		sparks_draw(data, unused);
+		mt_follow_end(&k->follow, k->ctx, gs_texrender_get_texture(k->cur));
+	} else {
+		sparks_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_sparks = {

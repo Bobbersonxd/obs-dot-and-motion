@@ -5,6 +5,7 @@
 
 struct reveal {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect;     // motion-trail.effect: its Update and Reveal techniques
 	gs_texrender_t *cur;     // this source's picture
 	gs_texrender_t *other;   // the moving source's picture, stretched to this one's size
@@ -16,6 +17,7 @@ struct reveal {
 	uint64_t frame;
 	float fade, sensitivity;
 	bool invert;
+	bool drew; // the last draw showed its own result (not just the picture as it is)
 };
 
 static const char *reveal_name(void *unused)
@@ -44,6 +46,7 @@ static void hold(struct reveal *r, bool on)
 static void reveal_update(void *data, obs_data_t *s)
 {
 	struct reveal *r = data;
+	mt_follow_update(&r->follow, s);
 	r->fade = (float)obs_data_get_double(s, "fade");
 	r->sensitivity = (float)obs_data_get_double(s, "sensitivity");
 	r->mem.steady = obs_data_get_bool(s, "steady");
@@ -95,6 +98,7 @@ static void reveal_destroy(void *data)
 	gs_texrender_destroy(r->other);
 	obs_leave_graphics();
 	mt_memory_free(&r->mem);
+	mt_follow_free(&r->follow);
 	bfree(r);
 }
 
@@ -135,11 +139,12 @@ static bool take_other(struct reveal *r, obs_source_t *s)
 	return true;
 }
 
-static void reveal_render(void *data, gs_effect_t *unused)
+static void reveal_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct reveal *r = data;
 	uint32_t w, h;
+	r->drew = false;
 	obs_source_t *from = r->from ? obs_weak_source_get_source(r->from) : NULL;
 	// nothing picked (or it is gone): the picture as it is
 	if (!from || !mt_target_size(r->ctx, &w, &h) || !r->effect || from == obs_filter_get_parent(r->ctx)) {
@@ -179,6 +184,7 @@ static void reveal_render(void *data, gs_effect_t *unused)
 	while (gs_effect_loop(e, "Reveal"))
 		gs_draw_sprite(pic, 0, w, h);
 	gs_blend_state_pop();
+	r->drew = true;
 }
 
 struct lister {
@@ -210,6 +216,7 @@ static obs_properties_t *reveal_properties(void *data)
 	obs_properties_add_bool(props, "steady", obs_module_text("Steady"));
 	obs_properties_add_bool(props, "far_first", obs_module_text("FarFirst"));
 	obs_properties_add_bool(props, "invert", obs_module_text("Reveal.Invert"));
+	mt_follow_property(props);
 	return props;
 }
 
@@ -221,6 +228,18 @@ static void reveal_defaults(obs_data_t *s)
 	obs_data_set_default_bool(s, "steady", true);
 	obs_data_set_default_bool(s, "far_first", false);
 	obs_data_set_default_bool(s, "invert", false);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void reveal_render(void *data, gs_effect_t *unused)
+{
+	struct reveal *r = data;
+	if (mt_follow_begin(&r->follow, r->ctx)) {
+		reveal_draw(data, unused);
+		mt_follow_end(&r->follow, r->ctx, r->drew ? gs_texrender_get_texture(r->cur) : NULL);
+	} else {
+		reveal_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_reveal = {

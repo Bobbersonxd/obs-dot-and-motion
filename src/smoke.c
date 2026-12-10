@@ -4,6 +4,7 @@
 
 struct smoke {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect; // smoke.effect
 	gs_effect_t *mfx;    // motion-trail.effect
 	gs_texrender_t *cur;
@@ -27,6 +28,7 @@ static const char *smoke_name(void *unused)
 static void smoke_update(void *data, obs_data_t *s)
 {
 	struct smoke *k = data;
+	mt_follow_update(&k->follow, s);
 	k->rise = (float)obs_data_get_double(s, "rise");
 	k->swirl = (float)obs_data_get_double(s, "swirl");
 	k->swirl_size = (float)obs_data_get_double(s, "swirl_size");
@@ -75,6 +77,7 @@ static void smoke_destroy(void *data)
 	obs_leave_graphics();
 	mt_memory_free(&k->mem);
 	mt_keep_free(&k->smoke);
+	mt_follow_free(&k->follow);
 	bfree(k);
 }
 
@@ -107,7 +110,7 @@ static void smoke_set(struct smoke *k, gs_texture_t *pic, gs_texture_t *moving, 
 	mt_setf(e, "show", k->show);
 }
 
-static void smoke_render(void *data, gs_effect_t *unused)
+static void smoke_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct smoke *k = data;
@@ -182,6 +185,7 @@ static obs_properties_t *smoke_properties(void *data)
 	p = obs_properties_add_list(props, "smoke_show", obs_module_text("Heat.Show"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, obs_module_text("Smoke.Show.Over"), 0);
 	obs_property_list_add_int(p, obs_module_text("Smoke.Show.Only"), 1);
+	mt_follow_property(props);
 	return props;
 }
 
@@ -197,6 +201,18 @@ static void smoke_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "palette", 0);
 	obs_data_set_default_int(s, "colour", 0xFFFFFF);
 	obs_data_set_default_int(s, "smoke_show", 0);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void smoke_render(void *data, gs_effect_t *unused)
+{
+	struct smoke *k = data;
+	if (mt_follow_begin(&k->follow, k->ctx)) {
+		smoke_draw(data, unused);
+		mt_follow_end(&k->follow, k->ctx, gs_texrender_get_texture(k->cur));
+	} else {
+		smoke_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_smoke = {

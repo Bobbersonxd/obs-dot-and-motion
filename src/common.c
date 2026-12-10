@@ -1,5 +1,6 @@
 #include "common.h"
 #include <math.h>
+#include <string.h>
 
 gs_effect_t *mt_load_effect(const char *file)
 {
@@ -268,4 +269,128 @@ void mt_add_shapes(obs_properties_t *props)
 						    OBS_COMBO_FORMAT_INT);
 	for (int i = 0; i < 10; i++)
 		obs_property_list_add_int(p, obs_module_text(shapes[i]), i);
+}
+
+// ---- "Follow the Trigger"
+
+void mt_follow_free(struct mt_follow *f)
+{
+	obs_enter_graphics();
+	gs_effect_destroy(f->effect);
+	gs_texrender_destroy(f->out);
+	gs_texrender_destroy(f->plain);
+	obs_leave_graphics();
+	memset(f, 0, sizeof(*f));
+}
+
+void mt_follow_update(struct mt_follow *f, obs_data_t *settings)
+{
+	f->on = obs_data_get_bool(settings, "follow_trigger");
+}
+
+void mt_follow_property(obs_properties_t *props)
+{
+	obs_property_t *p = obs_properties_add_bool(props, "follow_trigger", obs_module_text("Follow"));
+	obs_property_set_long_description(p, obs_module_text("Follow.Tip"));
+}
+
+void mt_trigger_set_values(gs_effect_t *e, const struct mt_trigger_out *t, gs_texture_t *image, gs_texture_t *plain,
+			   uint32_t w, uint32_t h)
+{
+	mt_settex(e, "image", image);
+	mt_settex(e, "plain", plain ? plain : image);
+	mt_settex(e, "motion", t->motion ? t->motion : image);
+	mt_setf(e, "has_plain", plain ? 1.0f : 0.0f);
+	mt_setf(e, "sound", t->sound);
+	// (no movement memory yet: movement counts as none)
+	mt_setf(e, "rule", t->motion ? (float)t->rule : 0.0f);
+	if (!t->motion && t->rule != 0)
+		mt_setf(e, "sound", t->rule == 2 ? t->sound : 0.0f);
+	mt_setf(e, "reverse", t->reverse ? 1.0f : 0.0f);
+	mt_setf(e, "style", (float)t->style);
+	mt_setf(e, "pitch", t->pitch >= 2.0f ? t->pitch : 2.0f);
+	mt_setv2(e, "size", (float)w, (float)h);
+}
+
+bool mt_follow_begin(struct mt_follow *f, obs_source_t *ctx)
+{
+	f->active = false;
+	f->plain_tex = NULL;
+	if (!f->on || !mt_trigger_find(obs_filter_get_parent(ctx), &f->trigger))
+		return false;
+	if (!mt_target_size(ctx, &f->w, &f->h))
+		return false;
+	if (!f->effect)
+		f->effect = mt_load_effect("trigger.effect");
+	if (!f->out)
+		f->out = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+	if (!f->plain)
+		f->plain = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+	if (!f->effect || !f->out || !f->plain)
+		return false;
+	// the filter now draws into `out`, just as it would draw onto the screen
+	gs_texrender_reset(f->out);
+	if (!gs_texrender_begin(f->out, f->w, f->h))
+		return false;
+	struct vec4 clear = {0};
+	gs_clear(GS_CLEAR_COLOR, &clear, 0.0f, 0);
+	gs_ortho(0.0f, (float)f->w, 0.0f, (float)f->h, -100.0f, 100.0f);
+	gs_blend_state_push();
+	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+	f->active = true;
+	return true;
+}
+
+void mt_follow_end(struct mt_follow *f, obs_source_t *ctx, gs_texture_t *picture)
+{
+	if (!f->active)
+		return;
+	f->active = false;
+	gs_blend_state_pop();
+	gs_texrender_end(f->out);
+	gs_texture_t *out = gs_texrender_get_texture(f->out);
+	if (!out)
+		return;
+	if (!picture)
+		picture = f->plain_tex;
+	// (the Trigger may have drawn just now, as part of the filter taking its picture: ask again)
+	struct mt_trigger_out t = f->trigger;
+	mt_trigger_find(obs_filter_get_parent(ctx), &t);
+	gs_effect_t *e = f->effect;
+	gs_blend_state_push();
+	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
+	if (picture) {
+		mt_trigger_set_values(e, &t, out, picture, f->w, f->h);
+		while (gs_effect_loop(e, "Blend"))
+			gs_draw_sprite(out, 0, f->w, f->h);
+	} else {
+		// no picture to fall back on (the filter drew nothing of its own): its result as it is
+		gs_effect_t *d = obs_get_base_effect(OBS_EFFECT_DEFAULT);
+		gs_effect_set_texture(gs_effect_get_param_by_name(d, "image"), out);
+		while (gs_effect_loop(d, "Draw"))
+			gs_draw_sprite(out, 0, f->w, f->h);
+	}
+	gs_blend_state_pop();
+}
+
+bool mt_filter_begin(struct mt_follow *f, obs_source_t *ctx, enum obs_allow_direct_render direct)
+{
+	if (f && f->active) {
+		if (!mt_take_picture(ctx, f->plain, f->w, f->h))
+			return false;
+		f->plain_tex = gs_texrender_get_texture(f->plain);
+		return f->plain_tex != NULL;
+	}
+	return obs_source_process_filter_begin(ctx, GS_RGBA, direct);
+}
+
+void mt_filter_end(struct mt_follow *f, obs_source_t *ctx, gs_effect_t *e, uint32_t w, uint32_t h, const char *technique)
+{
+	if (f && f->active) {
+		mt_settex(e, "image", f->plain_tex);
+		while (gs_effect_loop(e, technique))
+			gs_draw_sprite(f->plain_tex, 0, f->w, f->h);
+		return;
+	}
+	obs_source_process_filter_tech_end(ctx, e, w, h, technique);
 }

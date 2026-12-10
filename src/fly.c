@@ -25,6 +25,7 @@ struct slot {
 
 struct fly {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect; // fly.effect
 	gs_effect_t *mfx;    // motion-trail.effect
 	gs_texrender_t *cur, *slots_tr;
@@ -57,6 +58,7 @@ static const char *fly_name(void *unused)
 static void fly_update(void *data, obs_data_t *s)
 {
 	struct fly *f = data;
+	mt_follow_update(&f->follow, s);
 	int style = (int)obs_data_get_int(s, "fly_style");
 	float pitch = (float)obs_data_get_int(s, "fly_pitch");
 	if (!(pitch >= 4.0f))
@@ -142,6 +144,7 @@ static void fly_destroy(void *data)
 	gs_texrender_destroy(f->slots_tr);
 	obs_leave_graphics();
 	mt_memory_free(&f->mem);
+	mt_follow_free(&f->follow);
 	bfree(f);
 }
 
@@ -438,7 +441,7 @@ static void set_common(struct fly *f)
 	mt_setf(e, "backdrop", f->backdrop);
 }
 
-static void fly_render(void *data, gs_effect_t *unused)
+static void fly_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct fly *f = data;
@@ -562,6 +565,7 @@ static obs_properties_t *fly_properties(void *data)
 	obs_property_list_add_int(p, obs_module_text("Backdrop.None"), 0);
 	obs_property_list_add_int(p, obs_module_text("Backdrop.Black"), 1);
 	obs_property_list_add_int(p, obs_module_text("Outline.Background.Dark"), 2);
+	mt_follow_property(props);
 	return props;
 }
 
@@ -581,6 +585,18 @@ static void fly_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "palette", 0);
 	obs_data_set_default_int(s, "colour", 0xFFFFFF);
 	obs_data_set_default_int(s, "fly_backdrop", 1);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void fly_render(void *data, gs_effect_t *unused)
+{
+	struct fly *f = data;
+	if (mt_follow_begin(&f->follow, f->ctx)) {
+		fly_draw(data, unused);
+		mt_follow_end(&f->follow, f->ctx, gs_texrender_get_texture(f->cur));
+	} else {
+		fly_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_fly = {

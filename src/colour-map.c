@@ -4,6 +4,7 @@
 
 struct cmap {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect;
 	float palette, amount, contrast;
 	bool reverse;
@@ -19,6 +20,7 @@ static const char *cmap_name(void *unused)
 static void cmap_update(void *data, obs_data_t *s)
 {
 	struct cmap *c = data;
+	mt_follow_update(&c->follow, s);
 	c->palette = (float)obs_data_get_int(s, "map_colours");
 	c->amount = (float)obs_data_get_double(s, "amount");
 	c->contrast = (float)obs_data_get_double(s, "contrast");
@@ -41,10 +43,11 @@ static void cmap_destroy(void *data)
 	obs_enter_graphics();
 	gs_effect_destroy(c->effect);
 	obs_leave_graphics();
+	mt_follow_free(&c->follow);
 	bfree(c);
 }
 
-static void cmap_render(void *data, gs_effect_t *unused)
+static void cmap_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct cmap *c = data;
@@ -53,7 +56,7 @@ static void cmap_render(void *data, gs_effect_t *unused)
 		obs_source_skip_video_filter(c->ctx);
 		return;
 	}
-	if (!obs_source_process_filter_begin(c->ctx, GS_RGBA, OBS_ALLOW_DIRECT_RENDERING))
+	if (!mt_filter_begin(&c->follow, c->ctx, OBS_ALLOW_DIRECT_RENDERING))
 		return;
 	gs_effect_t *e = c->effect;
 	mt_setf(e, "palette_id", c->palette);
@@ -63,7 +66,7 @@ static void cmap_render(void *data, gs_effect_t *unused)
 	mt_setv4(e, "colour", &c->colour);
 	gs_blend_state_push();
 	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
-	obs_source_process_filter_end(c->ctx, e, w, h);
+	mt_filter_end(&c->follow, c->ctx, e, w, h, "Draw");
 	gs_blend_state_pop();
 }
 
@@ -87,6 +90,7 @@ static obs_properties_t *cmap_properties(void *data)
 	obs_properties_add_float_slider(props, "amount", obs_module_text("ColourMap.Amount"), 0.0, 1.0, 0.01);
 	obs_properties_add_float_slider(props, "contrast", obs_module_text("ColourMap.Contrast"), 0.25, 4.0, 0.05);
 	obs_properties_add_bool(props, "reverse", obs_module_text("ColourMap.Reverse"));
+	mt_follow_property(props);
 	return props;
 }
 
@@ -97,6 +101,18 @@ static void cmap_defaults(obs_data_t *s)
 	obs_data_set_default_double(s, "amount", 1.0);
 	obs_data_set_default_double(s, "contrast", 1.2);
 	obs_data_set_default_bool(s, "reverse", false);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void cmap_render(void *data, gs_effect_t *unused)
+{
+	struct cmap *c = data;
+	if (mt_follow_begin(&c->follow, c->ctx)) {
+		cmap_draw(data, unused);
+		mt_follow_end(&c->follow, c->ctx, NULL);
+	} else {
+		cmap_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_colour_map = {

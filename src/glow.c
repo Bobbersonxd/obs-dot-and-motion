@@ -4,6 +4,7 @@
 
 struct glow {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect;
 	gs_texrender_t *cur;    // the picture
 	gs_texrender_t *ping;   // the bright parts, small, blurred in turns
@@ -21,6 +22,7 @@ static const char *glow_name(void *unused)
 static void glow_update(void *data, obs_data_t *s)
 {
 	struct glow *g = data;
+	mt_follow_update(&g->follow, s);
 	g->strength = (float)obs_data_get_double(s, "strength");
 	g->size = (float)obs_data_get_double(s, "size");
 	g->threshold = (float)obs_data_get_double(s, "threshold");
@@ -52,10 +54,11 @@ static void glow_destroy(void *data)
 	gs_texrender_destroy(g->ping);
 	gs_texrender_destroy(g->pong);
 	obs_leave_graphics();
+	mt_follow_free(&g->follow);
 	bfree(g);
 }
 
-static void glow_render(void *data, gs_effect_t *unused)
+static void glow_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct glow *g = data;
@@ -109,6 +112,7 @@ static obs_properties_t *glow_properties(void *data)
 	obs_property_float_set_suffix(p, " px");
 	obs_properties_add_float_slider(props, "threshold", obs_module_text("Glow.Threshold"), 0.0, 1.0, 0.01);
 	obs_properties_add_color(props, "tint", obs_module_text("Glow.Tint"));
+	mt_follow_property(props);
 	return props;
 }
 
@@ -118,6 +122,18 @@ static void glow_defaults(obs_data_t *s)
 	obs_data_set_default_double(s, "size", 24.0);
 	obs_data_set_default_double(s, "threshold", 0.5);
 	obs_data_set_default_int(s, "tint", 0xFFFFFFFF);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void glow_render(void *data, gs_effect_t *unused)
+{
+	struct glow *g = data;
+	if (mt_follow_begin(&g->follow, g->ctx)) {
+		glow_draw(data, unused);
+		mt_follow_end(&g->follow, g->ctx, gs_texrender_get_texture(g->cur));
+	} else {
+		glow_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_glow = {

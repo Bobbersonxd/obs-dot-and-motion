@@ -5,6 +5,7 @@
 
 struct echo {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect;
 	gs_texrender_t *cur;
 	gs_texrender_t *state[2];
@@ -25,6 +26,7 @@ static const char *echo_name(void *unused)
 static void echo_update(void *data, obs_data_t *s)
 {
 	struct echo *e = data;
+	mt_follow_update(&e->follow, s);
 	e->fade = (float)obs_data_get_double(s, "echo_fade");
 	e->zoom = (float)obs_data_get_double(s, "zoom");
 	e->spin = (float)obs_data_get_double(s, "spin");
@@ -59,6 +61,7 @@ static void echo_destroy(void *data)
 	gs_texrender_destroy(e->state[0]);
 	gs_texrender_destroy(e->state[1]);
 	obs_leave_graphics();
+	mt_follow_free(&e->follow);
 	bfree(e);
 }
 
@@ -94,7 +97,7 @@ static void echo_step(struct echo *e, float dt)
 	}
 }
 
-static void echo_render(void *data, gs_effect_t *unused)
+static void echo_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct echo *e = data;
@@ -142,6 +145,7 @@ static obs_properties_t *echo_properties(void *data)
 	p = obs_properties_add_list(props, "mode", obs_module_text("Echo.Mode"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, obs_module_text("Echo.Mode.Lighten"), 0);
 	obs_property_list_add_int(p, obs_module_text("Echo.Mode.Behind"), 1);
+	mt_follow_property(props);
 	return props;
 }
 
@@ -153,6 +157,18 @@ static void echo_defaults(obs_data_t *s)
 	obs_data_set_default_double(s, "drift_angle", 90.0);
 	obs_data_set_default_double(s, "drift_speed", 0.0);
 	obs_data_set_default_int(s, "mode", 0);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void echo_render(void *data, gs_effect_t *unused)
+{
+	struct echo *e = data;
+	if (mt_follow_begin(&e->follow, e->ctx)) {
+		echo_draw(data, unused);
+		mt_follow_end(&e->follow, e->ctx, gs_texrender_get_texture(e->cur));
+	} else {
+		echo_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_echo = {

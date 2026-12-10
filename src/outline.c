@@ -3,6 +3,7 @@
 
 struct outline {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect;
 	float thickness, sensitivity, palette, background;
 	struct vec4 colour;
@@ -17,6 +18,7 @@ static const char *outline_name(void *unused)
 static void outline_update(void *data, obs_data_t *s)
 {
 	struct outline *o = data;
+	mt_follow_update(&o->follow, s);
 	o->thickness = (float)obs_data_get_double(s, "thickness");
 	o->sensitivity = (float)obs_data_get_double(s, "edge_sensitivity");
 	o->palette = (float)obs_data_get_int(s, "outline_colours");
@@ -39,10 +41,11 @@ static void outline_destroy(void *data)
 	obs_enter_graphics();
 	gs_effect_destroy(o->effect);
 	obs_leave_graphics();
+	mt_follow_free(&o->follow);
 	bfree(o);
 }
 
-static void outline_render(void *data, gs_effect_t *unused)
+static void outline_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct outline *o = data;
@@ -51,7 +54,7 @@ static void outline_render(void *data, gs_effect_t *unused)
 		obs_source_skip_video_filter(o->ctx);
 		return;
 	}
-	if (!obs_source_process_filter_begin(o->ctx, GS_RGBA, OBS_NO_DIRECT_RENDERING))
+	if (!mt_filter_begin(&o->follow, o->ctx, OBS_NO_DIRECT_RENDERING))
 		return;
 	gs_effect_t *e = o->effect;
 	mt_setv2(e, "texel", 1.0f / (float)w, 1.0f / (float)h);
@@ -63,7 +66,7 @@ static void outline_render(void *data, gs_effect_t *unused)
 	mt_setv4(e, "colour", &o->colour);
 	gs_blend_state_push();
 	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
-	obs_source_process_filter_end(o->ctx, e, w, h);
+	mt_filter_end(&o->follow, o->ctx, e, w, h, "Draw");
 	gs_blend_state_pop();
 }
 
@@ -91,6 +94,7 @@ static obs_properties_t *outline_properties(void *data)
 	obs_property_list_add_int(p, obs_module_text("Outline.Background.None"), 0);
 	obs_property_list_add_int(p, obs_module_text("Outline.Background.Picture"), 1);
 	obs_property_list_add_int(p, obs_module_text("Outline.Background.Dark"), 2);
+	mt_follow_property(props);
 	return props;
 }
 
@@ -101,6 +105,18 @@ static void outline_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "outline_colours", 0);
 	obs_data_set_default_int(s, "outline_colour", 0xFFFFFF00); // cyan
 	obs_data_set_default_int(s, "background", 2);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void outline_render(void *data, gs_effect_t *unused)
+{
+	struct outline *o = data;
+	if (mt_follow_begin(&o->follow, o->ctx)) {
+		outline_draw(data, unused);
+		mt_follow_end(&o->follow, o->ctx, NULL);
+	} else {
+		outline_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_outline = {

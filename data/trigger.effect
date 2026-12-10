@@ -1,0 +1,82 @@
+// The Trigger: shows a picture by how strongly a Trigger filter is set off (sound, movement, either, both).
+// Used by the Trigger itself (its source appears) and by every filter that follows it (its effect appears;
+// elsewhere the picture is as it was before that filter).
+
+uniform float4x4 ViewProj;
+uniform texture2d image;   // what appears: the filter's result, or the source itself
+uniform texture2d plain;   // what is there otherwise: the picture before the filter
+uniform texture2d motion;  // the Trigger's movement memory (g: movement, fading)
+uniform float has_plain;   // 0: nothing behind (see-through)
+uniform float sound;       // 0..1: how far the sound has set it off
+uniform float rule;        // 0 sound, 1 movement, 2 either, 3 both
+uniform float reverse;     // 1: the other way round
+uniform float style;       // 0 a fade, 1 growing dots, 2 a circle opening from the middle
+uniform float pitch;       // dots: spacing in pixels
+uniform float2 size;       // the picture, in pixels
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+// how far the Trigger is set off at a place
+float set_off(float2 uv)
+{
+	float m = motion.Sample(smp, uv).g;
+	float k = sound;
+	if (rule > 2.5)
+		k = sound * m;
+	else if (rule > 1.5)
+		k = max(sound, m);
+	else if (rule > 0.5)
+		k = m;
+	k = clamp(k, 0.0, 1.0);
+	return reverse > 0.5 ? 1.0 - k : k;
+}
+
+float4 PSBlend(VertData v_in) : TARGET
+{
+	float2 uv = v_in.uv;
+	float cover;
+	if (style > 1.5) {
+		// a circle opening from the middle
+		float2 d = (uv - float2(0.5, 0.5)) * size;
+		float far = length(size) * 0.5 + 2.0;
+		cover = clamp(set_off(uv) * far - length(d) + 0.5, 0.0, 1.0);
+	} else if (style > 0.5) {
+		// dots on a grid, each growing until the dots close up
+		float2 px = uv * size;
+		float2 centre = (floor(px / pitch) + float2(0.5, 0.5)) * pitch;
+		float k = set_off(centre / size);
+		float r = k * pitch * 0.75;
+		cover = k > 0.995 ? 1.0 : clamp(r - length(px - centre) + 0.5, 0.0, 1.0) * step(0.004, k);
+	} else {
+		cover = set_off(uv);
+	}
+	float4 a = image.Sample(smp, uv);
+	float4 b = plain.Sample(smp, uv) * has_plain;
+	return lerp(b, a, cover);
+}
+
+technique Blend
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSBlend(v_in);
+	}
+}

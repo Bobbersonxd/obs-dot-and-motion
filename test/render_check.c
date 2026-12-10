@@ -10,7 +10,9 @@
 //   CHECK_CHAIN        filters to put on, in order (default: dotimage_filter); each gets the same settings JSON
 //   CHECK_RUN_MS     keep drawing for this long before the saved frame (for filters that remember, like Motion)
 //   CHECK_EXPECT     "motion": the still parts must come out see-through and the moving part must not;
-//                     "changed": the result must differ clearly from the picture with no filters
+//                     "changed": the result must differ clearly from the picture with no filters;
+//                     "same": the result must be the picture with no filters (a Trigger that is not set off);
+//                     "empty": nothing may show (a source hidden by its Trigger)
 //   CHECK_SECOND     a video to play as a second source called "mover" (for Motion Reveal's "source")
 //   CHECK_SECOND_CHANNEL  also put "mover" on this OBS audio channel (1 = Desktop Audio, 3 = Mic/Aux), so it
 //                    plays as if it were that device
@@ -333,11 +335,11 @@ int main(int argc, char **argv)
 		return fail("bad settings JSON");
 	if (*env_or("CHECK_TRANSITION", ""))
 		return check_transition(src, fs, video, argv[4]);
-	obs_source_t *filters[8] = {0};
+	obs_source_t *filters[24] = {0};
 	int nf = 0;
-	char chain[256];
+	char chain[1024];
 	snprintf(chain, sizeof(chain), "%s", env_or("CHECK_CHAIN", "dotimage_filter"));
-	for (char *id = strtok(chain, ","); id && nf < 8; id = strtok(NULL, ",")) {
+	for (char *id = strtok(chain, ","); id && nf < 24; id = strtok(NULL, ",")) {
 		filters[nf] = obs_source_create_private(id, id, fs);
 		if (!filters[nf])
 			return fail("could not create a filter");
@@ -369,9 +371,16 @@ int main(int argc, char **argv)
 	}
 
 
-	// something must be drawn, and not all one colour
-	if (!seen || hi - lo < 60)
+	const char *expect = env_or("CHECK_EXPECT", "");
+	if (strcmp(expect, "empty") == 0) {
+		double share = (double)seen / ((double)w * h);
+		printf("empty: %.2f%% of the picture shows\n", share * 100.0);
+		if (share > 0.001)
+			return fail("empty: something shows");
+	} else if (!seen || hi - lo < 60) {
+		// something must be drawn, and not all one colour
 		return fail("the result is empty or flat");
+	}
 	// motion: most of a still picture with one thing moving must be see-through, but not all of it
 	if (strcmp(env_or("CHECK_EXPECT", ""), "motion") == 0) {
 		double share = (double)seen / ((double)w * h);
@@ -380,7 +389,7 @@ int main(int argc, char **argv)
 			return fail("motion: the still parts did not go see-through, or nothing moving showed");
 	}
 	// changed: the filters must really have done something (a shader that did not load lets the picture through)
-	if (strcmp(env_or("CHECK_EXPECT", ""), "changed") == 0) {
+	if (strcmp(expect, "changed") == 0 || strcmp(expect, "same") == 0) {
 		for (int i = 0; i < nf; i++)
 			obs_source_filter_remove(src, filters[i]);
 		uint8_t *plain = NULL;
@@ -392,7 +401,10 @@ int main(int argc, char **argv)
 		diff /= (double)w * h * 4;
 		printf("changed: %.1f on average (of 255)\n", diff);
 		bfree(plain);
-		if (diff < 4.0)
+		if (strcmp(expect, "same") == 0) {
+			if (diff > 1.0)
+				return fail("same: the filters changed the picture");
+		} else if (diff < 4.0)
 			return fail("changed: the filters left the picture (almost) as it was");
 	}
 	bfree(out);

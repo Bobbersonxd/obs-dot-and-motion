@@ -4,6 +4,7 @@
 
 struct heat {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect; // heat.effect
 	gs_effect_t *mfx;    // motion-trail.effect
 	gs_texrender_t *cur;
@@ -26,6 +27,7 @@ static const char *heat_name(void *unused)
 static void heat_update(void *data, obs_data_t *s)
 {
 	struct heat *h = data;
+	mt_follow_update(&h->follow, s);
 	h->warm_up = (float)obs_data_get_double(s, "warm_up");
 	h->cool_down = (float)obs_data_get_double(s, "cool_down");
 	h->sensitivity = (float)obs_data_get_double(s, "sensitivity");
@@ -70,6 +72,7 @@ static void heat_destroy(void *data)
 	obs_leave_graphics();
 	mt_memory_free(&h->mem);
 	mt_keep_free(&h->heat);
+	mt_follow_free(&h->follow);
 	bfree(h);
 }
 
@@ -90,7 +93,7 @@ static void heat_set(struct heat *h, gs_texture_t *pic, gs_texture_t *moving)
 	mt_setf(e, "only_heat", h->only ? 1.0f : 0.0f);
 }
 
-static void heat_render(void *data, gs_effect_t *unused)
+static void heat_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct heat *h = data;
@@ -166,6 +169,7 @@ static obs_properties_t *heat_properties(void *data)
 	obs_property_list_add_int(p, obs_module_text("Heat.Show.Over"), 0);
 	obs_property_list_add_int(p, obs_module_text("Heat.Show.Only"), 1);
 	obs_properties_add_button2(props, "clear", obs_module_text("Heat.Clear"), clear_heat, data);
+	mt_follow_property(props);
 	return props;
 }
 
@@ -178,6 +182,18 @@ static void heat_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "heat_colours", 1);
 	obs_data_set_default_double(s, "amount", 0.8);
 	obs_data_set_default_int(s, "heat_show", 0);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void heat_render(void *data, gs_effect_t *unused)
+{
+	struct heat *h = data;
+	if (mt_follow_begin(&h->follow, h->ctx)) {
+		heat_draw(data, unused);
+		mt_follow_end(&h->follow, h->ctx, gs_texrender_get_texture(h->cur));
+	} else {
+		heat_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_heat = {

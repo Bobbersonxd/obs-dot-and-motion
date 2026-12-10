@@ -4,6 +4,7 @@
 
 struct motion {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect;
 	gs_texrender_t *cur; // the picture this frame
 	struct mt_memory mem;
@@ -24,6 +25,7 @@ static const char *motion_name(void *unused)
 static void motion_update(void *data, obs_data_t *s)
 {
 	struct motion *m = data;
+	mt_follow_update(&m->follow, s);
 	m->fade = (float)obs_data_get_double(s, "fade");
 	m->sensitivity = (float)obs_data_get_double(s, "sensitivity");
 	m->mem.steady = obs_data_get_bool(s, "steady");
@@ -67,6 +69,7 @@ static void motion_destroy(void *data)
 	gs_texrender_destroy(m->cur);
 	obs_leave_graphics();
 	mt_memory_free(&m->mem);
+	mt_follow_free(&m->follow);
 	bfree(m);
 }
 
@@ -77,7 +80,7 @@ static void motion_reset(void *data)
 	m->mem.fresh = true;
 }
 
-static void motion_render(void *data, gs_effect_t *unused)
+static void motion_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct motion *m = data;
@@ -154,6 +157,7 @@ static obs_properties_t *motion_properties(void *data)
 	p = obs_properties_add_list(props, "colour_by", obs_module_text("ColourBy"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, obs_module_text("ColourBy.Brightness"), 0);
 	obs_property_list_add_int(p, obs_module_text("ColourBy.Age"), 1);
+	mt_follow_property(props);
 	return props;
 }
 
@@ -169,6 +173,18 @@ static void motion_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "palette", 0);
 	obs_data_set_default_int(s, "colour", 0xFFFFFF);
 	obs_data_set_default_int(s, "colour_by", 1);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void motion_render(void *data, gs_effect_t *unused)
+{
+	struct motion *m = data;
+	if (mt_follow_begin(&m->follow, m->ctx)) {
+		motion_draw(data, unused);
+		mt_follow_end(&m->follow, m->ctx, gs_texrender_get_texture(m->cur));
+	} else {
+		motion_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_motion_trail = {

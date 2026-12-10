@@ -3,7 +3,7 @@
 # windowless and silent, and fails if a result is wrong.
 #   test/checks.sh <render-check> <plugin file> <plugin data folder> [folder for the results]
 # CHECK_CORE_BIN / CHECK_CORE_DATA / CHECK_GRAPHICS are passed on to render-check (see render_check.c).
-# STRESS=n runs the Motion Trail check n more times first (to hunt a rare crash).
+# ONLY=<regex> runs just the checks whose names match. STRESS=n runs the Motion Trail check n more times first (to hunt a rare crash).
 # A check that fails is tried once more; if that passes it is listed as "flaky" (and the run still passes).
 set -u
 RC=$1
@@ -20,6 +20,7 @@ failed=() flaky=()
 run() { # name, picture, settings JSON, then VAR=value ... for render-check
 	local name=$1 input=$2 json=$3 try code
 	shift 3
+	if [ -n "${ONLY:-}" ] && ! [[ $name =~ $ONLY ]]; then return 0; fi
 	for try in 1 2; do
 		env "$@" "$RC" "$PLUGIN" "$DATA" "$T/$input" "$(P "$SHOTS/$name.rgba")" "$json" >"$SHOTS/$name.log" 2>&1
 		code=$?
@@ -75,6 +76,27 @@ run push moving.mp4 '{"push_strength":2}' CHECK_CHAIN=motion_trail_push CHECK_RU
 for st in 0 1 2 3; do
 	run fly$st moving.mp4 "{\"fly_style\":$st,\"shape\":3}" CHECK_CHAIN=motion_trail_fly CHECK_RUN_MS=3000 CHECK_EXPECT=changed
 done
+# The Trigger. Its source appears with sound (a fade, dots, a circle) and is hidden when quiet; with movement, only
+# where things move; with "both", only with sound as well
+trig='"audio_source":"mover","listen_mic":false'
+beat=(CHECK_SECOND="$T/beat.mp4")
+one=(CHECK_CHAIN=motion_trail_trigger CHECK_RUN_MS=3000)
+run trigger-sound still.png "{\"shows\":1,$trig}" "${one[@]}" "${beat[@]}"
+run trigger-dots still.png "{\"shows\":1,\"appear_style\":1,$trig}" "${one[@]}" "${beat[@]}"
+run trigger-circle still.png "{\"shows\":1,\"appear_style\":2,$trig}" "${one[@]}" "${beat[@]}"
+run trigger-quiet still.png "{\"shows\":1,$trig}" "${one[@]}" CHECK_EXPECT=empty
+run trigger-move moving.mp4 '{"shows":1,"rule":1}' "${one[@]}" CHECK_EXPECT=motion
+run trigger-both moving.mp4 "{\"shows\":1,\"rule\":3,$trig}" "${one[@]}" CHECK_EXPECT=motion "${beat[@]}"
+run trigger-both-quiet moving.mp4 "{\"shows\":1,\"rule\":3,$trig}" "${one[@]}" CHECK_EXPECT=empty
+# "Follow the Trigger": every filter at once behind one Trigger. Quiet: the picture must come out untouched.
+# With sound: changed. Without a Trigger the tick box does nothing.
+all=motion_trail_trigger,dotimage_filter,motion_trail_filter,motion_trail_glow,motion_trail_echo,motion_trail_outline
+all=$all,motion_trail_colour_map,motion_trail_reveal,motion_trail_strobe,motion_trail_heat,motion_trail_push
+all=$all,motion_trail_fly,motion_trail_smoke,motion_trail_sparks,motion_trail_sound
+run follow-quiet moving.mp4 '{"follow_trigger":true,"listen_mic":false}' CHECK_CHAIN=$all CHECK_RUN_MS=3000 CHECK_EXPECT=same
+run follow-sound moving.mp4 "{\"follow_trigger\":true,\"source\":\"mover\",$trig}" CHECK_CHAIN=$all CHECK_RUN_MS=3000 \
+	CHECK_EXPECT=changed "${beat[@]}"
+run follow-no-trigger still.png '{"follow_trigger":true}' CHECK_CHAIN=motion_trail_colour_map CHECK_RUN_MS=1000 CHECK_EXPECT=changed
 # Dot Transition, each style halfway: unlike either picture
 for st in 0 1 2 3; do
 	run transition$st pattern.png "{\"transition_style\":$st}" CHECK_TRANSITION=dot_and_motion_transition \

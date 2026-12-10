@@ -5,6 +5,7 @@
 
 struct push {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect; // push.effect
 	gs_effect_t *mfx;    // motion-trail.effect
 	gs_texrender_t *cur;
@@ -28,6 +29,7 @@ static const char *push_name(void *unused)
 static void push_update(void *data, obs_data_t *s)
 {
 	struct push *p = data;
+	mt_follow_update(&p->follow, s);
 	float pitch = (float)obs_data_get_int(s, "push_pitch");
 	if (!(pitch >= 4.0f))
 		pitch = 4.0f;
@@ -80,6 +82,7 @@ static void push_destroy(void *data)
 	obs_leave_graphics();
 	mt_memory_free(&p->mem);
 	mt_keep_free(&p->dots);
+	mt_follow_free(&p->follow);
 	bfree(p);
 }
 
@@ -114,7 +117,7 @@ static void push_set(struct push *p, gs_texture_t *pic, gs_texture_t *moving, fl
 	mt_setf(e, "backdrop", p->backdrop ? 1.0f : 0.0f);
 }
 
-static void push_render(void *data, gs_effect_t *unused)
+static void push_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct push *p = data;
@@ -197,6 +200,7 @@ static obs_properties_t *push_properties(void *data)
 				    OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, obs_module_text("Backdrop.None"), 0);
 	obs_property_list_add_int(p, obs_module_text("Backdrop.Black"), 1);
+	mt_follow_property(props);
 	return props;
 }
 
@@ -213,6 +217,18 @@ static void push_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "palette", 0);
 	obs_data_set_default_int(s, "colour", 0xFFFFFF);
 	obs_data_set_default_int(s, "push_backdrop", 1);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void push_render(void *data, gs_effect_t *unused)
+{
+	struct push *p = data;
+	if (mt_follow_begin(&p->follow, p->ctx)) {
+		push_draw(data, unused);
+		mt_follow_end(&p->follow, p->ctx, gs_texrender_get_texture(p->cur));
+	} else {
+		push_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_push = {

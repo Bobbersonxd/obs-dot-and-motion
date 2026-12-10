@@ -5,6 +5,7 @@
 
 struct strobe {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect; // strobe.effect
 	gs_effect_t *mfx;    // motion-trail.effect (noticing movement)
 	gs_texrender_t *cur;
@@ -29,6 +30,7 @@ static const char *strobe_name(void *unused)
 static void strobe_update(void *data, obs_data_t *s)
 {
 	struct strobe *st = data;
+	mt_follow_update(&st->follow, s);
 	st->every = (float)obs_data_get_double(s, "every");
 	st->fade = (float)obs_data_get_double(s, "pose_fade");
 	st->sensitivity = (float)obs_data_get_double(s, "sensitivity");
@@ -74,6 +76,7 @@ static void strobe_destroy(void *data)
 	obs_leave_graphics();
 	mt_memory_free(&st->mem);
 	mt_keep_free(&st->stamps);
+	mt_follow_free(&st->follow);
 	bfree(st);
 }
 
@@ -95,7 +98,7 @@ static void strobe_set(struct strobe *st, gs_texture_t *pic, gs_texture_t *movin
 	mt_setv4(e, "colour", &st->colour);
 }
 
-static void strobe_render(void *data, gs_effect_t *unused)
+static void strobe_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct strobe *st = data;
@@ -178,6 +181,7 @@ static obs_properties_t *strobe_properties(void *data)
 	obs_property_list_add_int(p, obs_module_text("Outline.Background.Picture"), 0);
 	obs_property_list_add_int(p, obs_module_text("Outline.Background.Dark"), 1);
 	obs_property_list_add_int(p, obs_module_text("Outline.Background.None"), 2);
+	mt_follow_property(props);
 	return props;
 }
 
@@ -190,6 +194,18 @@ static void strobe_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "palette", 0);
 	obs_data_set_default_int(s, "colour", 0xFFFFFF);
 	obs_data_set_default_int(s, "pose_background", 1);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void strobe_render(void *data, gs_effect_t *unused)
+{
+	struct strobe *st = data;
+	if (mt_follow_begin(&st->follow, st->ctx)) {
+		strobe_draw(data, unused);
+		mt_follow_end(&st->follow, st->ctx, gs_texrender_get_texture(st->cur));
+	} else {
+		strobe_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_strobe = {

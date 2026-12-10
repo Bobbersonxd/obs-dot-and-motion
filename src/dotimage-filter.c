@@ -7,6 +7,7 @@ static const char *FLOATS[] = {"pitch", "dot_size", "by_bright", "brightness", "
 
 struct dots {
 	obs_source_t *ctx;
+	struct mt_follow follow; // "Follow the Trigger"
 	gs_effect_t *effect;
 	float f[N_FLOATS];
 	float shape, palette, one_colour, invert, stagger, clock;
@@ -22,6 +23,7 @@ static const char *dots_name(void *unused)
 static void dots_update(void *data, obs_data_t *s)
 {
 	struct dots *d = data;
+	mt_follow_update(&d->follow, s);
 	for (size_t i = 0; i < N_FLOATS; i++)
 		d->f[i] = (float)obs_data_get_double(s, FLOATS[i]);
 	// (settings files can be edited by hand: keep the spacing and size sane)
@@ -68,6 +70,7 @@ static void dots_destroy(void *data)
 	obs_enter_graphics();
 	gs_effect_destroy(d->effect);
 	obs_leave_graphics();
+	mt_follow_free(&d->follow);
 	bfree(d);
 }
 
@@ -86,7 +89,7 @@ static void setf(gs_effect_t *e, const char *name, float v)
 		gs_effect_set_float(p, v);
 }
 
-static void dots_render(void *data, gs_effect_t *unused)
+static void dots_draw(void *data, gs_effect_t *unused)
 {
 	UNUSED_PARAMETER(unused);
 	struct dots *d = data;
@@ -97,7 +100,7 @@ static void dots_render(void *data, gs_effect_t *unused)
 		obs_source_skip_video_filter(d->ctx);
 		return;
 	}
-	if (!obs_source_process_filter_begin(d->ctx, GS_RGBA, OBS_ALLOW_DIRECT_RENDERING))
+	if (!mt_filter_begin(&d->follow, d->ctx, OBS_ALLOW_DIRECT_RENDERING))
 		return;
 
 	gs_effect_t *e = d->effect;
@@ -118,7 +121,7 @@ static void dots_render(void *data, gs_effect_t *unused)
 	// the shader gives colour with alpha already multiplied in
 	gs_blend_state_push();
 	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
-	obs_source_process_filter_end(d->ctx, e, 0, 0);
+	mt_filter_end(&d->follow, d->ctx, e, 0, 0, "Draw");
 	gs_blend_state_pop();
 }
 
@@ -163,6 +166,7 @@ static obs_properties_t *dots_properties(void *data)
 	obs_properties_add_bool(props, "stagger", obs_module_text("Stagger"));
 	obs_properties_add_float_slider(props, "scanlines", obs_module_text("Scanlines"), 0.0, 1.0, 0.01);
 	obs_properties_add_float_slider(props, "shimmer", obs_module_text("Shimmer"), 0.0, 0.3, 0.005);
+	mt_follow_property(props);
 	return props;
 }
 
@@ -181,6 +185,18 @@ static void dots_defaults(obs_data_t *s)
 	obs_data_set_default_bool(s, "stagger", false);
 	obs_data_set_default_double(s, "scanlines", 0.0);
 	obs_data_set_default_double(s, "shimmer", 0.0);
+}
+
+// with "Follow the Trigger": the effect shows only as far as the Trigger on this source is set off
+static void dots_render(void *data, gs_effect_t *unused)
+{
+	struct dots *d = data;
+	if (mt_follow_begin(&d->follow, d->ctx)) {
+		dots_draw(data, unused);
+		mt_follow_end(&d->follow, d->ctx, NULL);
+	} else {
+		dots_draw(data, unused);
+	}
 }
 
 struct obs_source_info mt_dot_image = {

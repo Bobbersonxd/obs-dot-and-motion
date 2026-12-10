@@ -4,6 +4,7 @@
 #include <obs-module.h>
 #include <graphics/vec2.h>
 #include <graphics/vec4.h>
+#include <util/threading.h>
 
 #ifndef DAM_VERSION
 #define DAM_VERSION "dev"
@@ -75,6 +76,77 @@ gs_texture_t *mt_keep_texture(struct mt_keep *k);
 // the first) and makes it the result
 bool mt_keep_step(struct mt_keep *k, gs_effect_t *e, const char *technique, uint32_t w, uint32_t h, gs_texture_t *start);
 
+// Listening to sound (listen.c). Settings: listen_desktop, listen_mic, listen_discord (Windows), audio_source
+// (another source, by name) and bass (only the bass counts).
+#define MT_MAX_EARS 10
+struct mt_ears;
+struct mt_ear { // one source being listened to
+	struct mt_ears *all;
+	obs_weak_source_t *src;
+	float low; // the bass filter's state (audio thread)
+};
+struct mt_ears {
+	bool want_desktop, want_mic, want_discord, bass;
+	char *other;
+	pthread_mutex_t ears_lock; // (never taken by the audio thread)
+	struct mt_ear ears[MT_MAX_EARS];
+	int n_ears;
+	float recheck;         // seconds until the devices are looked at again (they can change in OBS's settings)
+	obs_source_t *discord; // a private Application Audio Capture of Discord (Windows only)
+	pthread_mutex_t lock;
+	float peak; // the loudest since last asked (from the audio thread, any source)
+};
+void mt_ears_init(struct mt_ears *e);
+void mt_ears_free(struct mt_ears *e);
+void mt_ears_update(struct mt_ears *e, obs_data_t *settings);
+void mt_ears_tick(struct mt_ears *e, float seconds); // (from video_tick)
+// the loudest since the last call, 0..1 on a -50 .. 0 dB scale
+float mt_ears_loudness(struct mt_ears *e);
+// the tick boxes, the "another source" list and "only the bass"
+void mt_ears_properties(obs_properties_t *props);
+
+// The Trigger (trigger.c): what an enabled Trigger filter on a source says right now.
+struct mt_trigger_out {
+	float sound;          // 0..1: how far the sound has set it off
+	int rule;             // 0 sound, 1 movement, 2 either, 3 both
+	bool reverse;
+	int style;            // 0 a fade, 1 growing dots, 2 a circle opening from the middle
+	float pitch;          // dots: spacing in pixels
+	gs_texture_t *motion; // its movement memory (NULL: none); only good during this draw
+};
+// (graphics thread) false when `parent` has no enabled Trigger
+bool mt_trigger_find(obs_source_t *parent, struct mt_trigger_out *out);
+// sets trigger.effect's values for a Blend draw (`image` is set by the caller)
+void mt_trigger_set_values(gs_effect_t *e, const struct mt_trigger_out *t, gs_texture_t *image, gs_texture_t *plain,
+			   uint32_t w, uint32_t h);
+
+// "Follow the Trigger" (setting "follow_trigger", off by default), on every filter: the filter's effect shows
+// only as far as the Trigger on the same source is set off; elsewhere the picture is as it was before the
+// filter. With the box unticked, or with no Trigger, nothing here does anything.
+struct mt_follow {
+	bool on;     // the box is ticked
+	bool active; // between mt_follow_begin and mt_follow_end
+	gs_effect_t *effect;   // trigger.effect (loaded when first needed)
+	gs_texrender_t *out;   // the filter's own result
+	gs_texrender_t *plain; // the picture before the filter, for filters that don't keep one
+	gs_texture_t *plain_tex;
+	struct mt_trigger_out trigger;
+	uint32_t w, h;
+};
+void mt_follow_free(struct mt_follow *f);
+void mt_follow_update(struct mt_follow *f, obs_data_t *settings);
+void mt_follow_property(obs_properties_t *props);
+// Around a filter's whole drawing:
+//   if (mt_follow_begin(&x->follow, x->ctx)) { draw(x); mt_follow_end(&x->follow, x->ctx, picture); } else draw(x);
+// `picture` is the picture before the filter if the filter kept one (else NULL: see mt_filter_begin).
+bool mt_follow_begin(struct mt_follow *f, obs_source_t *ctx);
+void mt_follow_end(struct mt_follow *f, obs_source_t *ctx, gs_texture_t *picture);
+// For filters that draw with obs_source_process_filter_begin/_end: the same calls when not following; when
+// following, the picture is taken once (so it can also be shown where the Trigger is not set off) and the
+// effect's `technique` is drawn from it.
+bool mt_filter_begin(struct mt_follow *f, obs_source_t *ctx, enum obs_allow_direct_render direct);
+void mt_filter_end(struct mt_follow *f, obs_source_t *ctx, gs_effect_t *e, uint32_t w, uint32_t h, const char *technique);
+
 // the filters (one file each)
 extern struct obs_source_info mt_dot_image;
 extern struct obs_source_info mt_motion_trail;
@@ -90,4 +162,5 @@ extern struct obs_source_info mt_fly;
 extern struct obs_source_info mt_smoke;
 extern struct obs_source_info mt_sparks;
 extern struct obs_source_info mt_sound;
+extern struct obs_source_info mt_trigger;
 extern struct obs_source_info mt_dot_transition;
