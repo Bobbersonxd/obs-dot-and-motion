@@ -329,7 +329,9 @@ Put it on a camera or a scene and play some music.
 | Setting | What it does |
 |---|---|
 | Picture to pop | A picture of your own (PNG, GIF, ...). Leave it empty for shapes. |
-| Shape, Colours | For shapes: circle, star, heart and so on, in random bright colours or one colour. |
+| Shape | Circle, star, heart and so on. |
+| Colours | Random bright colours, the rainbow in turn, a ready-made mix (pastel, neon, warm, cool), a mix of two to four colours of your own, or one colour. |
+| Drawn, Outline thickness | Filled in, as outlines, or some of each. |
 | How many on each beat, Size, Each lasts | The number of pops per beat, how big, and how long before each has faded. |
 | Drifts up at | How fast they float up while fading (negative: they sink). |
 | Where | Anywhere, around the edges (keeps your face clear), or near the middle. |

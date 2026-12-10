@@ -107,10 +107,16 @@ popj='"audio_source":"mover","listen_desktop":false,"pop_count":6'
 run pop still.png "{$popj}" CHECK_CHAIN=motion_trail_pop CHECK_RUN_MS=2300 CHECK_EXPECT=changed "${pulses[@]}"
 run pop-picture still.png "{$popj,\"pop_image\":\"$T/pattern.png\",\"pop_size\":200}" CHECK_CHAIN=motion_trail_pop \
 	CHECK_RUN_MS=2300 CHECK_EXPECT=changed "${pulses[@]}"
+# (outlined hearts in a mix of picked colours, and a ready-made mix with some of each)
+run pop-outline still.png "{$popj,\"pop_style\":1,\"pop_shape\":8,\"pop_colours\":2,\"pop_my_count\":4}" \
+	CHECK_CHAIN=motion_trail_pop CHECK_RUN_MS=2300 CHECK_EXPECT=changed "${pulses[@]}"
+run pop-mix still.png "{$popj,\"pop_style\":2,\"pop_colours\":4}" CHECK_CHAIN=motion_trail_pop CHECK_RUN_MS=2300 \
+	CHECK_EXPECT=changed "${pulses[@]}"
 run pop-quiet still.png '{"listen_desktop":false}' CHECK_CHAIN=motion_trail_pop CHECK_RUN_MS=1500 CHECK_EXPECT=same
 # Sparks with "Bursts with the Trigger": a still picture throws sparks on each beat; with it at 0, none
 bursts=(CHECK_CHAIN=motion_trail_trigger,motion_trail_sparks CHECK_RUN_MS=2200 "${pulses[@]}")
-run sparks-burst still.png "{$trig,\"spark_burst\":5,\"spark_size\":10,\"by_loudness\":true,\"release\":0.15}" \
+# (sensitivity up: the Mac machines on GitHub hear the pulses more quietly, sometimes under the burst's threshold)
+run sparks-burst still.png "{$trig,\"spark_burst\":5,\"spark_size\":10,\"by_loudness\":true,\"release\":0.15,\"gain\":2}" \
 	"${bursts[@]}" CHECK_EXPECT=changed
 run sparks-no-burst still.png "{$trig,\"by_loudness\":true,\"release\":0.15}" "${bursts[@]}" CHECK_EXPECT=same
 # Talking Avatar (a source): one picture when quiet, another while there is sound

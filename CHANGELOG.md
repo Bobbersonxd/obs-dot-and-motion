@@ -6,6 +6,8 @@
   Triggers on one source can each have their own filters.
 - **Which microphone**: every sound-listening filter can listen to one of OBS's microphones, not only all of them.
 - The sound tick boxes now read "Listen to ..." everywhere.
+- **Beat Pop**: more colours (the rainbow in turn, pastel, neon, warm, cool, or a mix of up to four colours of
+  your own), and shapes can be drawn as outlines, or some filled and some outlined. The heart is redrawn (crisper).
 
 ## 0.7.0
 

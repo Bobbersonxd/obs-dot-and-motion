@@ -7,7 +7,7 @@
 #define POPS_MAX 256
 
 struct pop {
-	float x, y, vx, vy, age, span, size, turn, spin;
+	float x, y, vx, vy, age, span, size, turn, spin, outline;
 	struct vec4 colour;
 };
 
@@ -26,9 +26,9 @@ struct pops {
 	int count, waiting; // waiting: beats not yet turned into pops (their place needs the picture's size)
 	uint32_t rng;
 	uint64_t frame;
-	int per_beat, shape, colours, where;
-	float gain, size, life, rise;
-	struct vec4 colour;
+	int per_beat, shape, colours, where, style, mine, turn;
+	float gain, size, life, rise, line;
+	struct vec4 colour, my[4];
 };
 
 static const char *pops_name(void *unused)
@@ -108,6 +108,13 @@ static void pops_update(void *data, obs_data_t *s)
 	k->life = (float)obs_data_get_double(s, "pop_life");
 	k->rise = (float)obs_data_get_double(s, "pop_rise");
 	vec4_from_rgba(&k->colour, (uint32_t)obs_data_get_int(s, "colour"));
+	static const char *my[] = {"pop_colour1", "pop_colour2", "pop_colour3", "pop_colour4"};
+	for (int i = 0; i < 4; i++)
+		vec4_from_rgba(&k->my[i], (uint32_t)obs_data_get_int(s, my[i]) | 0xFF000000);
+	k->mine = (int)obs_data_get_int(s, "pop_my_count");
+	k->mine = k->mine < 1 ? 1 : k->mine > 4 ? 4 : k->mine;
+	k->style = (int)obs_data_get_int(s, "pop_style");
+	k->line = (float)obs_data_get_double(s, "pop_line") / 100.0f * 0.43f;
 	if (!(k->life >= 0.1f))
 		k->life = 0.1f;
 	if (!(k->size >= 4.0f))
@@ -180,6 +187,30 @@ static void bright(struct vec4 *c, float h)
 		 fminf(fmaxf(b, 0.0f), 1.0f) * 0.85f + 0.15f, 1.0f);
 }
 
+// ready-made mixes of colours (pop_colours 3..6): pastel, neon, warm, cool
+static const uint32_t mixes[4][5] = {
+	{0xFFB3BA, 0xFFDFBA, 0xFFFFBA, 0xBAFFC9, 0xBAE1FF},
+	{0xFF00E6, 0x00F0FF, 0x39FF14, 0xFFF200, 0xFF5E00},
+	{0xFF2D2D, 0xFF7A1A, 0xFFC21A, 0xFFE96B, 0xFF4F81},
+	{0x2D6BFF, 0x1AC8FF, 0x7AF0E0, 0xFFFFFF, 0x8E6BFF},
+};
+
+static void pick_colour(struct pops *k, struct vec4 *c)
+{
+	if (k->colours == 1) {
+		bright(c, rnd(k));
+	} else if (k->colours == 2) { // one of the colours picked
+		*c = k->my[(int)(rnd(k) * (float)k->mine) % k->mine];
+	} else if (k->colours >= 3 && k->colours <= 6) {
+		uint32_t rgb = mixes[k->colours - 3][(int)(rnd(k) * 5.0f) % 5];
+		vec4_set(c, (float)(rgb >> 16 & 255) / 255.0f, (float)(rgb >> 8 & 255) / 255.0f, (float)(rgb & 255) / 255.0f, 1.0f);
+	} else if (k->colours == 7) { // the rainbow, a step on with each one
+		bright(c, (float)(k->turn++ % 12) / 12.0f);
+	} else {
+		*c = k->colour;
+	}
+}
+
 static void spawn(struct pops *k, uint32_t w, uint32_t h)
 {
 	for (int j = 0; j < k->per_beat && k->count < POPS_MAX; j++) {
@@ -203,10 +234,9 @@ static void spawn(struct pops *k, uint32_t w, uint32_t h)
 		p->size = k->size * (0.6f + 0.7f * rnd(k));
 		p->turn = (rnd(k) - 0.5f) * 0.6f;
 		p->spin = (rnd(k) - 0.5f) * 1.2f;
-		if (k->colours == 1)
-			bright(&p->colour, rnd(k));
-		else
-			p->colour = k->colour;
+		pick_colour(k, &p->colour);
+		// filled in, outlined, or some of each
+		p->outline = k->style == 1 || (k->style == 2 && rnd(k) < 0.5f) ? k->line : 0.0f;
 	}
 }
 
@@ -256,6 +286,7 @@ static void pops_render(void *data, gs_effect_t *unused)
 		mt_settex(e, "image", tex);
 		mt_setf(e, "use_image", tex ? 1.0f : 0.0f);
 		mt_setf(e, "shape", (float)k->shape);
+		mt_setf(e, "outline", tex ? 0.0f : p->outline);
 		mt_setv4(e, "tint", &tint);
 		while (gs_effect_loop(e, "Draw"))
 			gs_draw_sprite(tex, 0, 1, 1);
@@ -271,7 +302,14 @@ static bool colours_changed(obs_properties_t *props, obs_property_t *p, obs_data
 	bool shapes = !*obs_data_get_string(s, "pop_image");
 	obs_property_set_visible(obs_properties_get(props, "pop_shape"), shapes);
 	obs_property_set_visible(obs_properties_get(props, "pop_colours"), shapes);
-	obs_property_set_visible(obs_properties_get(props, "colour"), shapes && obs_data_get_int(s, "pop_colours") == 0);
+	long long colours = obs_data_get_int(s, "pop_colours"), mine = obs_data_get_int(s, "pop_my_count");
+	obs_property_set_visible(obs_properties_get(props, "colour"), shapes && colours == 0);
+	static const char *my[] = {"pop_colour1", "pop_colour2", "pop_colour3", "pop_colour4"};
+	obs_property_set_visible(obs_properties_get(props, "pop_my_count"), shapes && colours == 2);
+	for (int i = 0; i < 4; i++)
+		obs_property_set_visible(obs_properties_get(props, my[i]), shapes && colours == 2 && i < mine);
+	obs_property_set_visible(obs_properties_get(props, "pop_style"), shapes);
+	obs_property_set_visible(obs_properties_get(props, "pop_line"), shapes && obs_data_get_int(s, "pop_style") != 0);
 	return true;
 }
 
@@ -290,9 +328,28 @@ static obs_properties_t *pops_properties(void *data)
 	obs_property_list_add_int(p, obs_module_text("Pop.Shape.Heart"), 8);
 	p = obs_properties_add_list(props, "pop_colours", obs_module_text("Palette"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
 	obs_property_list_add_int(p, obs_module_text("Pop.Colours.Random"), 1);
+	obs_property_list_add_int(p, obs_module_text("Pop.Colours.Rainbow"), 7);
+	obs_property_list_add_int(p, obs_module_text("Pop.Colours.Pastel"), 3);
+	obs_property_list_add_int(p, obs_module_text("Pop.Colours.Neon"), 4);
+	obs_property_list_add_int(p, obs_module_text("Pop.Colours.Warm"), 5);
+	obs_property_list_add_int(p, obs_module_text("Pop.Colours.Cool"), 6);
+	obs_property_list_add_int(p, obs_module_text("Pop.Colours.Mine"), 2);
 	obs_property_list_add_int(p, obs_module_text("Palette.One"), 0);
 	obs_property_set_modified_callback(p, colours_changed);
 	obs_properties_add_color(props, "colour", obs_module_text("Colour"));
+	p = obs_properties_add_int_slider(props, "pop_my_count", obs_module_text("Pop.Colours.Count"), 2, 4, 1);
+	obs_property_set_modified_callback(p, colours_changed);
+	static const char *my[] = {"pop_colour1", "pop_colour2", "pop_colour3", "pop_colour4"};
+	static const char *my_text[] = {"Pop.Colour1", "Pop.Colour2", "Pop.Colour3", "Pop.Colour4"};
+	for (int i = 0; i < 4; i++)
+		obs_properties_add_color(props, my[i], obs_module_text(my_text[i]));
+	p = obs_properties_add_list(props, "pop_style", obs_module_text("Pop.Style"), OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_INT);
+	obs_property_list_add_int(p, obs_module_text("Pop.Style.Solid"), 0);
+	obs_property_list_add_int(p, obs_module_text("Pop.Style.Outline"), 1);
+	obs_property_list_add_int(p, obs_module_text("Pop.Style.Mix"), 2);
+	obs_property_set_modified_callback(p, colours_changed);
+	p = obs_properties_add_float_slider(props, "pop_line", obs_module_text("Pop.Line"), 5.0, 60.0, 1.0);
+	obs_property_float_set_suffix(p, " %");
 	obs_properties_add_int_slider(props, "pop_count", obs_module_text("Pop.Count"), 1, 20, 1);
 	p = obs_properties_add_float_slider(props, "pop_size", obs_module_text("Pop.Size"), 10.0, 800.0, 1.0);
 	obs_property_float_set_suffix(p, " px");
@@ -315,6 +372,14 @@ static void pops_defaults(obs_data_t *s)
 	obs_data_set_default_int(s, "pop_shape", 7); // stars
 	obs_data_set_default_int(s, "pop_colours", 1);
 	obs_data_set_default_int(s, "colour", 0xFFFFFF);
+	// (OBS keeps colours as blue-green-red)
+	obs_data_set_default_int(s, "pop_my_count", 3);
+	obs_data_set_default_int(s, "pop_colour1", 0xFF4FD8); // purple
+	obs_data_set_default_int(s, "pop_colour2", 0xFFE04F); // light blue
+	obs_data_set_default_int(s, "pop_colour3", 0x4FE9FF); // yellow
+	obs_data_set_default_int(s, "pop_colour4", 0xFFFFFF);
+	obs_data_set_default_int(s, "pop_style", 0);
+	obs_data_set_default_double(s, "pop_line", 22.0);
 	obs_data_set_default_int(s, "pop_count", 3);
 	obs_data_set_default_double(s, "pop_size", 120.0);
 	obs_data_set_default_double(s, "pop_life", 1.0);
