@@ -134,6 +134,26 @@ run censor-blur pattern.png '{"censor_area":2,"censor_style":1,"censor_blur":120
 run censor-moves moving.mp4 '{"censor_area":1,"censor_style":2,"censor_colour":255}' "${cen[@]}" CHECK_RUN_MS=3000
 run censor-follow-quiet still.png '{"censor_style":2,"follow_trigger":true,"listen_mic":false}' \
 	CHECK_CHAIN=motion_trail_trigger,motion_trail_censor CHECK_RUN_MS=1500 CHECK_EXPECT=same
+# The Trigger's own list of filters. Ticked there, filters follow it without their own box ticked (a quiet
+# Trigger: the picture stays as it was), and go on following when the Trigger is renamed. With two Triggers a
+# filter follows the one it is ticked under: the first is quiet, the second is set off (quiet, the other way round).
+two=motion_trail_trigger,motion_trail_trigger,motion_trail_colour_map,motion_trail_censor
+run list-none still.png '{"listen_mic":false}' CHECK_CHAIN=motion_trail_trigger,motion_trail_colour_map,motion_trail_censor \
+	CHECK_RUN_MS=1000 CHECK_EXPECT=changed
+run list-ticked still.png '{"listen_mic":false}' CHECK_CHAIN=motion_trail_trigger,motion_trail_colour_map,motion_trail_censor \
+	CHECK_RUN_MS=1000 CHECK_EXPECT=same CHECK_TICK=0
+# (renamed: the second one, so that losing track of it would fall back on the first, quiet one, and show as "same")
+run list-renamed still.png '{"listen_mic":false}' CHECK_CHAIN=$two CHECK_RUN_MS=1000 CHECK_EXPECT=changed CHECK_TICK=1 \
+	CHECK_RENAME="My cue" CHECK_SET_1='{"reverse":true}'
+run list-first-of-two still.png '{"listen_mic":false}' CHECK_CHAIN=$two CHECK_RUN_MS=1000 CHECK_EXPECT=same CHECK_TICK=0 \
+	CHECK_SET_1='{"reverse":true}'
+run list-second-of-two still.png '{"listen_mic":false}' CHECK_CHAIN=$two CHECK_RUN_MS=1000 CHECK_EXPECT=changed CHECK_TICK=1 \
+	CHECK_SET_1='{"reverse":true}'
+# one microphone picked by name: only that one counts (a name that is not there: quiet; the real one: set off)
+run mic-other moving.mp4 '{"shows":1,"mic_which":"not there"}' CHECK_CHAIN=motion_trail_trigger CHECK_RUN_MS=2500 \
+	CHECK_SECOND=$T/beat.mp4 CHECK_SECOND_CHANNEL=3 CHECK_EXPECT=empty
+run mic-picked moving.mp4 '{"shows":1,"mic_which":"mover"}' CHECK_CHAIN=motion_trail_trigger CHECK_RUN_MS=2500 \
+	CHECK_SECOND=$T/beat.mp4 CHECK_SECOND_CHANNEL=3
 # Dot Transition, each style halfway: unlike either picture
 for st in 0 1 2 3; do
 	run transition$st pattern.png "{\"transition_style\":$st}" CHECK_TRANSITION=dot_and_motion_transition \

@@ -3,6 +3,7 @@
 // things moved). The Trigger can also make its whole source appear that way.
 #include "common.h"
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 
 enum { RULE_SOUND, RULE_MOTION, RULE_EITHER, RULE_BOTH };
@@ -10,6 +11,7 @@ enum { RULE_SOUND, RULE_MOTION, RULE_EITHER, RULE_BOTH };
 struct trigger {
 	obs_source_t *ctx;
 	struct trigger *next; // every Trigger there is (see mt_trigger_find)
+	char name[256];       // its name in the filter list (kept here: OBS may be renaming it on another thread)
 	gs_effect_t *effect;  // trigger.effect
 	gs_effect_t *mfx;     // motion-trail.effect: the movement memory
 	gs_texrender_t *cur;
@@ -27,15 +29,31 @@ struct trigger {
 static pthread_mutex_t all_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct trigger *all;
 
-bool mt_trigger_find(obs_source_t *parent, struct mt_trigger_out *out)
+// (all_lock held) The Trigger on `parent` a filter means: the one called `name`; with no such Trigger, or no
+// name, the first one made that is switched on. `*named` says which of the two it was.
+static struct trigger *meant(obs_source_t *parent, const char *name, bool *named)
 {
-	bool found = false;
+	struct trigger *by_name = NULL, *any = NULL;
+	for (struct trigger *t = all; t; t = t->next) {
+		if (obs_filter_get_parent(t->ctx) != parent)
+			continue;
+		if (name && *name && strcmp(t->name, name) == 0)
+			by_name = t;
+		if (obs_source_enabled(t->ctx))
+			any = t; // (the list is newest first: this ends on the oldest)
+	}
+	*named = by_name != NULL;
+	return by_name ? by_name : any;
+}
+
+bool mt_trigger_find(obs_source_t *parent, const char *name, struct mt_trigger_out *out)
+{
+	bool found = false, named = false;
 	if (!parent)
 		return false;
 	pthread_mutex_lock(&all_lock);
-	for (struct trigger *t = all; t && !found; t = t->next) {
-		if (obs_filter_get_parent(t->ctx) != parent || !obs_source_enabled(t->ctx))
-			continue;
+	struct trigger *t = meant(parent, name, &named);
+	if (t && obs_source_enabled(t->ctx)) {
 		out->sound = t->sound;
 		out->rule = t->rule;
 		out->reverse = t->reverse;
@@ -83,6 +101,149 @@ static void trigger_update(void *data, obs_data_t *s)
 	mt_ears_update(&t->ears, s);
 }
 
+// ---- the list of filters, in the Trigger's settings: tick the ones that follow this Trigger.
+// What is kept is each filter's own "follow_trigger" (its tick box) and "follow_name" (this Trigger's name); the
+// boxes here ("follow:<filter name>") only show that, and change it.
+
+static const char *const can_follow[] = {"dotimage_filter",     "motion_trail_filter", "motion_trail_outline",
+					 "motion_trail_colour_map", "motion_trail_sound",  "motion_trail_echo",
+					 "motion_trail_glow",   "motion_trail_heat",   "motion_trail_strobe",
+					 "motion_trail_smoke",  "motion_trail_push",   "motion_trail_reveal",
+					 "motion_trail_fly",    "motion_trail_sparks", "motion_trail_censor"};
+
+static bool follower(obs_source_t *filter)
+{
+	const char *id = obs_source_get_unversioned_id(filter);
+	for (size_t i = 0; id && i < sizeof(can_follow) / sizeof(*can_follow); i++)
+		if (strcmp(id, can_follow[i]) == 0)
+			return true;
+	return false;
+}
+
+// does `filter` follow the Trigger `trig` (both on the same source)?
+static bool follows(obs_source_t *trig, obs_source_t *filter)
+{
+	obs_data_t *s = obs_source_get_settings(filter);
+	bool on = obs_data_get_bool(s, "follow_trigger"), named = false;
+	pthread_mutex_lock(&all_lock);
+	struct trigger *t = meant(obs_filter_get_parent(trig), obs_data_get_string(s, "follow_name"), &named);
+	bool mine = on && t && t->ctx == trig;
+	pthread_mutex_unlock(&all_lock);
+	obs_data_release(s);
+	return mine;
+}
+
+static void set_follow(obs_source_t *filter, bool on, const char *trigger_name)
+{
+	obs_data_t *d = obs_data_create();
+	obs_data_set_bool(d, "follow_trigger", on);
+	if (on)
+		obs_data_set_string(d, "follow_name", trigger_name);
+	obs_source_update(filter, d);
+	obs_data_release(d);
+}
+
+// a box in the list was ticked or unticked (also called, changing nothing, when the settings open)
+static bool link_changed(void *priv, obs_properties_t *props, obs_property_t *p, obs_data_t *s)
+{
+	UNUSED_PARAMETER(props);
+	obs_source_t *trig = obs_weak_source_get_source(priv);
+	if (!trig)
+		return false;
+	const char *key = obs_property_name(p);
+	obs_source_t *parent = obs_filter_get_parent(trig);
+	obs_source_t *filter = parent ? obs_source_get_filter_by_name(parent, key + strlen("follow:")) : NULL;
+	if (filter) {
+		bool want = obs_data_get_bool(s, key), now = follows(trig, filter);
+		if (want != now)
+			set_follow(filter, want, obs_source_get_name(trig));
+		obs_source_release(filter);
+	}
+	obs_source_release(trig);
+	return false;
+}
+
+struct listing {
+	obs_source_t *trig;
+	obs_weak_source_t *weak;
+	obs_properties_t *group;
+	obs_data_t *settings;
+	int n;
+};
+
+static void list_filter(obs_source_t *parent, obs_source_t *filter, void *param)
+{
+	UNUSED_PARAMETER(parent);
+	struct listing *l = param;
+	if (filter == l->trig || !follower(filter))
+		return;
+	char key[512];
+	snprintf(key, sizeof(key), "follow:%s", obs_source_get_name(filter));
+	obs_data_set_bool(l->settings, key, follows(l->trig, filter));
+	obs_property_t *p = obs_properties_add_bool(l->group, key, obs_source_get_name(filter));
+	obs_property_set_modified_callback2(p, link_changed, l->weak);
+	l->n++;
+}
+
+static void drop_weak(void *weak)
+{
+	obs_weak_source_release(weak);
+}
+
+static void add_filter_list(struct trigger *t, obs_properties_t *props)
+{
+	obs_source_t *parent = t ? obs_filter_get_parent(t->ctx) : NULL;
+	if (!parent)
+		return;
+	struct listing l = {t->ctx, obs_source_get_weak_source(t->ctx), obs_properties_create(),
+			    obs_source_get_settings(t->ctx), 0};
+	obs_properties_set_param(props, l.weak, drop_weak); // (the boxes use it; freed with the settings window)
+	obs_source_enum_filters(parent, list_filter, &l);
+	obs_data_release(l.settings);
+	if (!l.n)
+		obs_properties_add_text(l.group, "follow_none", obs_module_text("Trigger.Links.None"), OBS_TEXT_INFO);
+	obs_properties_add_group(props, "follow_list", obs_module_text("Trigger.Links"), OBS_GROUP_NORMAL, l.group);
+}
+
+struct renaming {
+	obs_source_t *trig;
+	const char *from, *to;
+};
+
+static void rename_in(obs_source_t *parent, obs_source_t *filter, void *param)
+{
+	UNUSED_PARAMETER(parent);
+	struct renaming *r = param;
+	if (filter == r->trig || !follower(filter))
+		return;
+	obs_data_t *s = obs_source_get_settings(filter);
+	bool mine = strcmp(obs_data_get_string(s, "follow_name"), r->from) == 0;
+	obs_data_release(s);
+	if (mine) {
+		obs_data_t *d = obs_data_create();
+		obs_data_set_string(d, "follow_name", r->to);
+		obs_source_update(filter, d);
+		obs_data_release(d);
+	}
+}
+
+// the Trigger was renamed: the filters that follow it by name go on following it
+static void trigger_renamed(void *data, calldata_t *cd)
+{
+	struct trigger *t = data;
+	const char *to = calldata_string(cd, "new_name"), *from = calldata_string(cd, "prev_name");
+	if (!to)
+		return;
+	pthread_mutex_lock(&all_lock);
+	snprintf(t->name, sizeof(t->name), "%s", to);
+	pthread_mutex_unlock(&all_lock);
+	obs_source_t *parent = obs_filter_get_parent(t->ctx);
+	if (parent && from && *from) {
+		struct renaming r = {t->ctx, from, to};
+		obs_source_enum_filters(parent, rename_in, &r);
+	}
+}
+
 static void *trigger_create(obs_data_t *settings, obs_source_t *source)
 {
 	struct trigger *t = bzalloc(sizeof(*t));
@@ -95,6 +256,8 @@ static void *trigger_create(obs_data_t *settings, obs_source_t *source)
 	mt_memory_init(&t->mem);
 	mt_ears_init(&t->ears);
 	trigger_update(t, settings);
+	snprintf(t->name, sizeof(t->name), "%s", obs_source_get_name(source) ? obs_source_get_name(source) : "");
+	signal_handler_connect(obs_source_get_signal_handler(source), "rename", trigger_renamed, t);
 	pthread_mutex_lock(&all_lock);
 	t->next = all;
 	all = t;
@@ -105,6 +268,7 @@ static void *trigger_create(obs_data_t *settings, obs_source_t *source)
 static void trigger_destroy(void *data)
 {
 	struct trigger *t = data;
+	signal_handler_disconnect(obs_source_get_signal_handler(t->ctx), "rename", trigger_renamed, t);
 	// (inside the graphics context, so no filter is drawing with what it found here)
 	obs_enter_graphics();
 	pthread_mutex_lock(&all_lock);
@@ -197,7 +361,7 @@ static bool rule_changed(obs_properties_t *props, obs_property_t *p, obs_data_t 
 	UNUSED_PARAMETER(p);
 	long long rule = obs_data_get_int(s, "rule");
 	bool sound = rule != RULE_MOTION, moves = rule != RULE_SOUND;
-	static const char *for_sound[] = {"listen_desktop", "listen_mic", "listen_discord", "audio_source", "bass",
+	static const char *for_sound[] = {"listen_desktop", "listen_mic", "mic_which", "listen_discord", "audio_source", "bass",
 					  "gain", "attack", "hold", "release", "by_loudness"};
 	static const char *for_moves[] = {"sensitivity", "fade", "steady"};
 	for (size_t i = 0; i < sizeof(for_sound) / sizeof(*for_sound); i++) {
@@ -207,6 +371,7 @@ static bool rule_changed(obs_properties_t *props, obs_property_t *p, obs_data_t 
 	}
 	for (size_t i = 0; i < sizeof(for_moves) / sizeof(*for_moves); i++)
 		obs_property_set_visible(obs_properties_get(props, for_moves[i]), moves);
+	obs_property_set_visible(obs_properties_get(props, "mic_which"), sound && obs_data_get_bool(s, "listen_mic"));
 	bool gate = sound && !obs_data_get_bool(s, "by_loudness");
 	obs_property_set_visible(obs_properties_get(props, "attack"), gate);
 	obs_property_set_visible(obs_properties_get(props, "hold"), gate);
@@ -216,7 +381,6 @@ static bool rule_changed(obs_properties_t *props, obs_property_t *p, obs_data_t 
 
 static obs_properties_t *trigger_properties(void *data)
 {
-	UNUSED_PARAMETER(data);
 	obs_properties_t *props = obs_properties_create();
 	obs_property_t *p = obs_properties_add_list(props, "rule", obs_module_text("Trigger.Rule"), OBS_COMBO_TYPE_LIST,
 						    OBS_COMBO_FORMAT_INT);
@@ -253,6 +417,7 @@ static obs_properties_t *trigger_properties(void *data)
 	p = obs_properties_add_float_slider(props, "fade", obs_module_text("Trigger.MotionFade"), 0.1, 60.0, 0.1);
 	obs_property_float_set_suffix(p, " s");
 	obs_properties_add_bool(props, "steady", obs_module_text("Steady"));
+	add_filter_list(data, props);
 	return props;
 }
 
@@ -266,6 +431,7 @@ static void trigger_defaults(obs_data_t *s)
 	// (out of the box it listens to the microphone: talk, and things appear)
 	obs_data_set_default_bool(s, "listen_mic", true);
 	obs_data_set_default_string(s, "audio_source", "");
+	obs_data_set_default_string(s, "mic_which", "");
 	obs_data_set_default_bool(s, "bass", false);
 	obs_data_set_default_double(s, "gain", 1.0);
 	obs_data_set_default_bool(s, "by_loudness", false);

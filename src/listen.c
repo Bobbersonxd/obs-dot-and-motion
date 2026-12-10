@@ -93,9 +93,17 @@ static void sync_ears(struct mt_ears *e)
 	obs_source_t *list[MT_MAX_EARS];
 	int n = 0;
 	// OBS's own audio devices (Settings > Audio): channels 1-2 are desktop audio, 3-6 microphones
-	for (uint32_t ch = 1; ch <= 6; ch++)
-		if (ch <= 2 ? e->want_desktop : e->want_mic)
-			want(list, &n, obs_get_output_source(ch));
+	for (uint32_t ch = 1; ch <= 6; ch++) {
+		if (!(ch <= 2 ? e->want_desktop : e->want_mic))
+			continue;
+		obs_source_t *dev = obs_get_output_source(ch);
+		// (one microphone picked by name: only that one)
+		if (dev && ch > 2 && e->mic && *e->mic && strcmp(obs_source_get_name(dev), e->mic) != 0) {
+			obs_source_release(dev);
+			continue;
+		}
+		want(list, &n, dev);
+	}
 	if (e->want_discord && e->discord)
 		want(list, &n, obs_source_get_ref(e->discord));
 	if (e->other && *e->other)
@@ -130,6 +138,8 @@ void mt_ears_update(struct mt_ears *e, obs_data_t *settings)
 #endif
 	bfree(e->other);
 	e->other = bstrdup(obs_data_get_string(settings, "audio_source"));
+	bfree(e->mic);
+	e->mic = bstrdup(obs_data_get_string(settings, "mic_which"));
 	pthread_mutex_unlock(&e->ears_lock);
 	sync_ears(e);
 }
@@ -158,6 +168,7 @@ void mt_ears_free(struct mt_ears *e)
 	stop_listening(e);
 	obs_source_release(e->discord);
 	bfree(e->other);
+	bfree(e->mic);
 	pthread_mutex_destroy(&e->ears_lock);
 	pthread_mutex_destroy(&e->lock);
 }
@@ -176,11 +187,31 @@ static bool add_audio(void *data, obs_source_t *src)
 	return true;
 }
 
+static bool mic_changed(obs_properties_t *props, obs_property_t *p, obs_data_t *s)
+{
+	UNUSED_PARAMETER(p);
+	obs_property_set_visible(obs_properties_get(props, "mic_which"), obs_data_get_bool(s, "listen_mic"));
+	return true;
+}
+
 void mt_ears_properties(obs_properties_t *props)
 {
 	// Tick any mix: each alone, or several together (the loudest at each moment counts).
 	obs_properties_add_bool(props, "listen_desktop", obs_module_text("Sound.Desktop"));
-	obs_properties_add_bool(props, "listen_mic", obs_module_text("Sound.Mic"));
+	obs_property_t *m = obs_properties_add_bool(props, "listen_mic", obs_module_text("Sound.Mic"));
+	obs_property_set_modified_callback(m, mic_changed);
+	// which one: every microphone set up in OBS (Settings > Audio), or one of them
+	m = obs_properties_add_list(props, "mic_which", obs_module_text("Sound.MicWhich"), OBS_COMBO_TYPE_LIST,
+				    OBS_COMBO_FORMAT_STRING);
+	obs_property_list_add_string(m, obs_module_text("Sound.MicWhich.All"), "");
+	for (uint32_t ch = 3; ch <= 6; ch++) {
+		obs_source_t *dev = obs_get_output_source(ch);
+		if (dev) {
+			obs_property_list_add_string(m, obs_source_get_name(dev), obs_source_get_name(dev));
+			obs_source_release(dev);
+		}
+	}
+	obs_property_set_long_description(m, obs_module_text("Sound.MicWhich.Tip"));
 #ifdef _WIN32
 	obs_properties_add_bool(props, "listen_discord", obs_module_text("Sound.Discord"));
 #endif

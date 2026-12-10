@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.1
+
+- **Trigger: a list of the source's other filters**, each with a tick box, to link them from one place. Two
+  Triggers on one source can each have their own filters.
+- **Which microphone**: every sound-listening filter can listen to one of OBS's microphones, not only all of them.
+- The sound tick boxes now read "Listen to ..." everywhere.
+
 ## 0.7.0
 
 New:

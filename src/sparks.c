@@ -158,7 +158,7 @@ static void simulate(struct sparks *k, const uint8_t *px, uint32_t line, float d
 	// burst from all over the picture at the moment it goes off
 	float boost = 1.0f;
 	struct mt_trigger_out trig;
-	if (k->burst > 0.0f && mt_trigger_find(obs_filter_get_parent(k->ctx), &trig)) {
+	if (k->burst > 0.0f && mt_trigger_find(obs_filter_get_parent(k->ctx), k->follow.name, &trig)) {
 		boost += k->burst * 2.0f * trig.sound;
 		bool bang = trig.sound >= 0.3f && k->trig_prev < 0.3f;
 		k->trig_prev = trig.sound;

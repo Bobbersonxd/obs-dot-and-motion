@@ -350,10 +350,60 @@ int main(int argc, char **argv)
 	char chain[1024];
 	snprintf(chain, sizeof(chain), "%s", env_or("CHECK_CHAIN", "dotimage_filter"));
 	for (char *id = *own ? NULL : strtok(chain, ","); id && nf < 24; id = strtok(NULL, ",")) {
-		filters[nf] = obs_source_create_private(id, id, fs);
+		// named after its kind; a second one of a kind gets " 2" (names are one of a kind in OBS's list too)
+		char name[300], key[32];
+		int same = 1;
+		for (int i = 0; i < nf; i++)
+			same += strcmp(obs_source_get_unversioned_id(filters[i]), id) == 0;
+		if (same > 1)
+			snprintf(name, sizeof(name), "%s %d", id, same);
+		else
+			snprintf(name, sizeof(name), "%s", id);
+		// its settings: the JSON given, with CHECK_SET_<place in the chain, from 0> on top
+		snprintf(key, sizeof(key), "CHECK_SET_%d", nf);
+		obs_data_t *mine = obs_data_create();
+		obs_data_apply(mine, fs);
+		obs_data_t *extra = *env_or(key, "") ? obs_data_create_from_json(env_or(key, "")) : NULL;
+		if (*env_or(key, "") && !extra)
+			return fail("bad settings JSON (CHECK_SET_n)");
+		if (extra) {
+			obs_data_apply(mine, extra);
+			obs_data_release(extra);
+		}
+		filters[nf] = obs_source_create_private(id, name, mine);
+		obs_data_release(mine);
 		if (!filters[nf])
 			return fail("could not create a filter");
 		obs_source_filter_add(src, filters[nf++]);
+	}
+	// CHECK_TICK=<place in the chain>: open that filter's settings as OBS would, and tick every "follow:" box
+	// in them (the Trigger's list of filters); CHECK_RENAME=<new name> then renames that filter
+	if (*env_or("CHECK_TICK", "")) {
+		int at = atoi(env_or("CHECK_TICK", "0"));
+		if (at < 0 || at >= nf)
+			return fail("CHECK_TICK: no such filter");
+		obs_properties_t *props = obs_source_properties(filters[at]);
+		obs_data_t *s = obs_source_get_settings(filters[at]);
+		int ticked = 0;
+		if (!props)
+			return fail("CHECK_TICK: the filter has no settings to show");
+		obs_properties_apply_settings(props, s);
+		obs_property_t *group = obs_properties_get(props, "follow_list");
+		obs_properties_t *boxes = group ? obs_property_group_content(group) : NULL;
+		for (obs_property_t *p = boxes ? obs_properties_first(boxes) : NULL; p; obs_property_next(&p)) {
+			if (strncmp(obs_property_name(p), "follow:", 7) != 0)
+				continue;
+			obs_data_set_bool(s, obs_property_name(p), true);
+			obs_property_modified(p, s);
+			ticked++;
+		}
+		obs_data_release(s);
+		obs_properties_destroy(props);
+		printf("ticked %d boxes\n", ticked);
+		if (!ticked)
+			return fail("CHECK_TICK: no boxes to tick");
+		if (*env_or("CHECK_RENAME", ""))
+			obs_source_set_name(filters[at], env_or("CHECK_RENAME", ""));
 	}
 	if (!src || (!nf && !*own))
 		return fail("could not create the source or the filter");

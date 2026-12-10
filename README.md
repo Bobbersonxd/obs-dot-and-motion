@@ -311,10 +311,11 @@ it alone, or several to mix them; at each moment the loudest of them drives the 
 
 | Setting | What it does |
 |---|---|
-| Pulse to desktop audio | Everything your computer plays (OBS's *Desktop Audio* devices, set in *Settings > Audio*). |
-| Pulse to the microphone | Your voice (OBS's *Mic/Aux* devices). |
-| Pulse to Discord (voice chat) | Windows only: the people you talk to on Discord, captured from the Discord app on its own (like OBS's *Application Audio Capture*). Discord must be running. |
-| Pulse to another source | Any other source with sound, such as a music player or a video. It has to be playing (in a scene). |
+| Listen to desktop audio | Everything your computer plays (OBS's *Desktop Audio* devices, set in *Settings > Audio*). |
+| Listen to the microphone | Your voice (OBS's *Mic/Aux* devices). |
+| Which microphone | Every microphone set up in OBS (*Settings > Audio*), or just one of them. A microphone added as its own source (*Audio Input Capture*) is in the other-source list. |
+| Listen to Discord (voice chat) | Windows only: the people you talk to on Discord, captured from the Discord app on its own (like OBS's *Application Audio Capture*). Discord must be running. |
+| Listen to another source | Any other source with sound, such as a music player or a video. It has to be playing (in a scene). |
 | Only the bass | On: follows the beat (kick drums, bass). Off: any sound, speech included. |
 | Sensitivity | Raise it if quiet sound barely moves it. |
 | Falls back over | How quickly it settles after each hit. |
@@ -368,7 +369,8 @@ on a source with no Trigger, works exactly as before.
 | What appears | The filters that follow the Trigger, or those and the whole source (hidden until set off: a picture that appears when you talk, a logo that shows on the beat). |
 | Appears as | A fade, growing dots, or a circle opening from the middle. |
 | The other way round | Hides when set off instead (a "be right back" picture that goes away when you talk). |
-| Desktop audio, microphone, Discord, another source, Only the bass | What it listens to, as in Sound Pulse. Out of the box: the microphone. |
+| Desktop audio, microphone, which microphone, Discord, another source, Only the bass | What it listens to, as in Sound Pulse. Out of the box: the microphone. |
+| Filters that follow this Trigger | Every other Dot and Motion filter on the source, each with a tick box: link them all from here. It is the same as ticking *Follow the Trigger* in each filter. With two Triggers on one source, a filter follows the one it is ticked under (sound for one effect, movement for another). The list is made when the settings open: after adding a filter, click the Trigger again. |
 | Sound sensitivity | Raise it if your voice doesn't set it off; lower it if background noise does. |
 | Strength follows the loudness | Off: it is on or off, with the fades below. On: louder shows more, beat by beat. |
 | Fades in over, Stays on after the sound stops for, Fades out over | The timing. A longer stay keeps it on through the gaps between words. |

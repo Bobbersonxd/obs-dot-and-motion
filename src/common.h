@@ -88,6 +88,7 @@ struct mt_ear { // one source being listened to
 struct mt_ears {
 	bool want_desktop, want_mic, want_discord, bass;
 	char *other;
+	char *mic; // one of OBS's microphones, by name (empty: every one)
 	pthread_mutex_t ears_lock; // (never taken by the audio thread)
 	struct mt_ear ears[MT_MAX_EARS];
 	int n_ears;
@@ -120,8 +121,9 @@ struct mt_trigger_out {
 	float pitch;          // dots: spacing in pixels
 	gs_texture_t *motion; // its movement memory (NULL: none); only good during this draw
 };
-// (graphics thread) false when `parent` has no enabled Trigger
-bool mt_trigger_find(obs_source_t *parent, struct mt_trigger_out *out);
+// (graphics thread) The Trigger on `parent` called `name`, or with no such Trigger (or no name) the first one
+// that is switched on. False when there is none, or the one meant is switched off.
+bool mt_trigger_find(obs_source_t *parent, const char *name, struct mt_trigger_out *out);
 // sets trigger.effect's values for a Blend draw (`image` is set by the caller)
 void mt_trigger_set_values(gs_effect_t *e, const struct mt_trigger_out *t, gs_texture_t *image, gs_texture_t *plain,
 			   uint32_t w, uint32_t h);
@@ -131,6 +133,7 @@ void mt_trigger_set_values(gs_effect_t *e, const struct mt_trigger_out *t, gs_te
 // filter. With the box unticked, or with no Trigger, nothing here does anything.
 struct mt_follow {
 	bool on;     // the box is ticked
+	char name[256]; // which Trigger ("follow_name": set by the Trigger's own list of filters; empty: the first)
 	bool active; // between mt_follow_begin and mt_follow_end
 	gs_effect_t *effect;   // trigger.effect (loaded when first needed)
 	gs_texrender_t *out;   // the filter's own result

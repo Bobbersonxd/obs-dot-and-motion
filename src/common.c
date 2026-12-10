@@ -1,4 +1,5 @@
 #include "common.h"
+#include <stdio.h>
 #include <math.h>
 #include <string.h>
 
@@ -286,6 +287,7 @@ void mt_follow_free(struct mt_follow *f)
 void mt_follow_update(struct mt_follow *f, obs_data_t *settings)
 {
 	f->on = obs_data_get_bool(settings, "follow_trigger");
+	snprintf(f->name, sizeof(f->name), "%s", obs_data_get_string(settings, "follow_name"));
 }
 
 void mt_follow_property(obs_properties_t *props)
@@ -316,7 +318,7 @@ bool mt_follow_begin(struct mt_follow *f, obs_source_t *ctx)
 {
 	f->active = false;
 	f->plain_tex = NULL;
-	if (!f->on || !mt_trigger_find(obs_filter_get_parent(ctx), &f->trigger))
+	if (!f->on || !mt_trigger_find(obs_filter_get_parent(ctx), f->name, &f->trigger))
 		return false;
 	if (!mt_target_size(ctx, &f->w, &f->h))
 		return false;
@@ -355,7 +357,7 @@ void mt_follow_end(struct mt_follow *f, obs_source_t *ctx, gs_texture_t *picture
 		picture = f->plain_tex;
 	// (the Trigger may have drawn just now, as part of the filter taking its picture: ask again)
 	struct mt_trigger_out t = f->trigger;
-	mt_trigger_find(obs_filter_get_parent(ctx), &t);
+	mt_trigger_find(obs_filter_get_parent(ctx), f->name, &t);
 	gs_effect_t *e = f->effect;
 	gs_blend_state_push();
 	gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
