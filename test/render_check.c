@@ -30,6 +30,60 @@
 #include <X11/Xlib.h>
 #endif
 
+// A crash says where it happened (module + offset on Windows, a backtrace elsewhere) before the program dies,
+// so a rare crash in a check on GitHub can be traced.
+#ifdef _WIN32
+#include <windows.h>
+static void where(void *addr)
+{
+	HMODULE m = NULL;
+	char name[MAX_PATH] = "?";
+	if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+			       (LPCSTR)addr, &m) && m)
+		GetModuleFileNameA(m, name, sizeof(name));
+	const char *base = strrchr(name, '\\');
+	fprintf(stderr, "  %s + 0x%llx\n", base ? base + 1 : name, (unsigned long long)((char *)addr - (char *)m));
+}
+static LONG WINAPI crashed(EXCEPTION_POINTERS *e)
+{
+	fprintf(stderr, "CRASH: exception 0x%08lx on thread %lu, at:\n", (unsigned long)e->ExceptionRecord->ExceptionCode,
+		(unsigned long)GetCurrentThreadId());
+	where(e->ExceptionRecord->ExceptionAddress);
+	fprintf(stderr, "  called from:\n");
+	void *stack[40];
+	USHORT n = CaptureStackBackTrace(0, 40, stack, NULL);
+	for (USHORT i = 0; i < n; i++)
+		where(stack[i]);
+	fflush(stderr);
+	return EXCEPTION_EXECUTE_HANDLER;
+}
+static void watch_for_crashes(void)
+{
+	SetUnhandledExceptionFilter(crashed);
+}
+#else
+#include <execinfo.h>
+#include <signal.h>
+#include <unistd.h>
+static void crashed(int sig)
+{
+	static const char msg[] = "CRASH: signal, called from:\n";
+	void *stack[40];
+	if (write(2, msg, sizeof(msg) - 1) < 0)
+		_exit(128 + sig);
+	backtrace_symbols_fd(stack, backtrace(stack, 40), 2);
+	_exit(128 + sig);
+}
+static void watch_for_crashes(void)
+{
+	signal(SIGSEGV, crashed);
+	signal(SIGBUS, crashed);
+	signal(SIGABRT, crashed);
+	signal(SIGFPE, crashed);
+	signal(SIGILL, crashed);
+}
+#endif
+
 #if defined(_WIN32)
 #define MOD_EXT ".dll"
 #define DEF_GRAPHICS "libobs-d3d11"
@@ -207,6 +261,7 @@ static int check_transition(obs_source_t *a, obs_data_t *fs, int video, const ch
 
 int main(int argc, char **argv)
 {
+	watch_for_crashes();
 	if (argc < 5)
 		return fail("usage: render-check plugin.so datadir video out.rgba [json]");
 #ifdef __linux__
@@ -350,6 +405,7 @@ int main(int argc, char **argv)
 		obs_source_release(filters[i]);
 	obs_data_release(is);
 	obs_data_release(fs);
+	printf("frame time: %.2f ms on average\n", (double)obs_get_average_frame_time_ns() / 1e6);
 	obs_shutdown();
 	return 0;
 }

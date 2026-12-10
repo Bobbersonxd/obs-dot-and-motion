@@ -6,6 +6,10 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      stress:
+        description: Run the Motion Trail check this many extra times (to hunt a rare crash)
+        default: "0"
 
 permissions:
   contents: read
@@ -13,6 +17,7 @@ permissions:
 env:
   # the OBS release the Windows and macOS builds are checked against (same as buildspec.json)
   OBS_VERSION: 31.1.1
+  STRESS: ${{ inputs.stress || '0' }}
 
 jobs:
   linux:
@@ -21,11 +26,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install OBS headers
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libobs-dev cmake
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libobs-dev cmake libx11-dev
       - name: Build
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build
+      - name: Draw with it inside a real OBS (OpenGL, software, no window)
+        run: |
+          sudo apt-get install -y --no-install-recommends obs-studio xvfb libgl1-mesa-dri libegl1
+          cmake --build build --target render-check
+          export CHECK_CORE_BIN=/usr/lib/x86_64-linux-gnu/obs-plugins CHECK_CORE_DATA=/usr/share/obs/obs-plugins
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24" \
+            test/checks.sh ./build/render-check "$PWD/build/dot-and-motion.so" "$PWD/data" "$PWD/shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-shots
+          path: shots/
       - name: Package
         run: |
           ver="$(jq -r .version buildspec.json)"
@@ -81,94 +98,14 @@ jobs:
           Copy-Item build_x64/Release/render-check.exe obs/bin/64bit/
           $env:CHECK_CORE_BIN = "$PWD/obs/obs-plugins/64bit"
           $env:CHECK_CORE_DATA = "$PWD/obs/data/obs-plugins"
-          New-Item -ItemType Directory shots | Out-Null
-          Push-Location obs/bin/64bit
-          # Dot Image: a few looks on the test pattern
-          $looks = @{ circles = '{"pitch":10}'; hexagons = '{"pitch":12,"shape":3,"stagger":true,"palette":2}';
-                      text = '{"pitch":12,"shape":9,"palette":5}'; stars = '{"pitch":16,"shape":7,"palette":3,"scanlines":0.6}' }
-          foreach ($k in $looks.Keys) {
-            ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-              "$PWD/../../../test/pattern.png" "$PWD/../../../shots/$k.rgba" $looks[$k]
-            if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          }
-          $env:CHECK_CHAIN = "motion_trail_filter"
-          # a square moving over a still picture: only the square's trail may show
-          $env:CHECK_RUN_MS = "3000"; $env:CHECK_EXPECT = "motion"
-          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-            "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/trail.rgba"
-          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          # "Only what moves" off: the whole picture, with the movement glowing
-          $env:CHECK_EXPECT = ""
-          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-            "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/glow.rgba" '{"only_moving":false,"lights":1.0}'
-          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          # the other filters on a still picture: each must really change it (a shader that failed to load would not)
-          $env:CHECK_RUN_MS = "1500"; $env:CHECK_EXPECT = "changed"
-          foreach ($f in "glow", "colour_map", "outline", "echo") {
-            $env:CHECK_CHAIN = "motion_trail_$f"
-            ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-              "$PWD/../../../test/still.png" "$PWD/../../../shots/$f.rgba" '{"drift_speed":200,"zoom":0}'
-            if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          }
-          # Motion Reveal: the still picture shows only where a second source (the video) moves
-          $env:CHECK_CHAIN = "motion_trail_reveal"; $env:CHECK_RUN_MS = "3000"; $env:CHECK_EXPECT = "motion"
-          $env:CHECK_SECOND = "$PWD/../../../test/moving.mp4"
-          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-            "$PWD/../../../test/still.png" "$PWD/../../../shots/reveal.rgba" '{"source":"mover"}'
-          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          # Sound Pulse: the still picture must pulse to a second source's sound (a low tone)
-          $env:CHECK_CHAIN = "motion_trail_sound"; $env:CHECK_RUN_MS = "2000"; $env:CHECK_EXPECT = "changed"
-          $env:CHECK_SECOND = "$PWD/../../../test/beat.mp4"
-          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-            "$PWD/../../../test/still.png" "$PWD/../../../shots/sound.rgba" '{"audio_source":"mover"}'
-          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          # ... to OBS's desktop audio device, and to desktop + mic + Discord together (no Discord here: just runs)
-          $env:CHECK_SECOND_CHANNEL = "1"
-          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-            "$PWD/../../../test/still.png" "$PWD/../../../shots/sound-desktop.rgba" '{"listen_desktop":true}'
-          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-            "$PWD/../../../test/still.png" "$PWD/../../../shots/sound-mix.rgba" '{"listen_desktop":true,"listen_mic":true,"listen_discord":true}'
-          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          $env:CHECK_SECOND_CHANNEL = ""
-          $env:CHECK_SECOND = ""
-          # Strobe Poses, Heat Map (heat alone) and Motion Trail with far-first fade: only movement shows
-          $moving = @{ strobe = 'motion_trail_strobe|{"pose_background":2,"every":0.3}';
-                       heat = 'motion_trail_heat|{"warm_up":1,"heat_show":1}';
-                       farfirst = 'motion_trail_filter|{"far_first":true}'; smoke = 'motion_trail_smoke|{"smoke_show":1}' }
-          foreach ($k in $moving.Keys) {
-            $parts = $moving[$k].Split('|')
-            $env:CHECK_CHAIN = $parts[0]; $env:CHECK_RUN_MS = "3000"; $env:CHECK_EXPECT = "motion"
-            ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-              "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/$k.rgba" $parts[1]
-            if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          }
-          # Sparks must change the picture
-          $env:CHECK_CHAIN = "motion_trail_sparks"; $env:CHECK_RUN_MS = "3000"; $env:CHECK_EXPECT = "changed"
-          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-            "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/sparks.rgba" '{"spark_backdrop":1}'
-          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          # Pushable Dots must change the picture
-          $env:CHECK_CHAIN = "motion_trail_push"; $env:CHECK_RUN_MS = "2000"; $env:CHECK_EXPECT = "changed"
-          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-            "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/push.rgba" '{"push_strength":2}'
-          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          # Flying Dots, both styles, must change the picture
-          $env:CHECK_CHAIN = "motion_trail_fly"; $env:CHECK_RUN_MS = "3000"
-          foreach ($st in 0, 1, 2, 3) {
-            ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-              "$PWD/../../../test/moving.mp4" "$PWD/../../../shots/fly$st.rgba" "{`"fly_style`":$st,`"shape`":3}"
-            if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          }
-          # Dot Transition, each style halfway: unlike either picture
-          $env:CHECK_EXPECT = ""; $env:CHECK_TRANSITION = "dot_and_motion_transition"
-          $env:CHECK_TRANSITION_TO = "$PWD/../../../test/still.png"
-          foreach ($st in 0, 1, 2, 3) {
-            ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
-              "$PWD/../../../test/pattern.png" "$PWD/../../../shots/transition$st.rgba" "{`"transition_style`":$st}"
-            if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
-          }
-          Pop-Location
+      - name: Every check (test/checks.sh)
+        shell: bash
+        run: |
+          root="$PWD"
+          export CHECK_CORE_BIN="$(cygpath -m "$root/obs/obs-plugins/64bit")" CHECK_CORE_DATA="$(cygpath -m "$root/obs/data/obs-plugins")"
+          cd obs/bin/64bit
+          bash "$root/test/checks.sh" ./render-check.exe "$root/stage/dot-and-motion/bin/64bit/dot-and-motion.dll" \
+            "$root/stage/dot-and-motion/data" "$root/shots"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -210,61 +147,8 @@ jobs:
           echo "graphics module: $gl"
           export CHECK_GRAPHICS="$gl"
           plugin="$PWD/stage/dot-and-motion.plugin"
-          mkdir -p shots
-          # Dot Image on the test pattern
-          ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
-            "$PWD/test/pattern.png" shots/hexagons.rgba '{"pitch":12,"shape":3,"stagger":true,"palette":2}'
-          # a square moving over a still picture: only the square's trail may show
-          CHECK_CHAIN=motion_trail_filter CHECK_RUN_MS=3000 CHECK_EXPECT=motion \
-            ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
-            "$PWD/test/moving.mp4" shots/trail.rgba
-          # the other filters on a still picture: each must really change it
-          for f in glow colour_map outline echo; do
-            CHECK_CHAIN=motion_trail_$f CHECK_RUN_MS=1500 CHECK_EXPECT=changed \
-              ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
-              "$PWD/test/still.png" shots/$f.rgba '{"drift_speed":200,"zoom":0}'
-          done
-          # Motion Reveal: the still picture shows only where a second source (the video) moves
-          CHECK_CHAIN=motion_trail_reveal CHECK_RUN_MS=3000 CHECK_EXPECT=motion CHECK_SECOND="$PWD/test/moving.mp4" \
-            ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
-            "$PWD/test/still.png" shots/reveal.rgba '{"source":"mover"}'
-          # Sound Pulse: the still picture must pulse to a second source's sound (a low tone)
-          CHECK_CHAIN=motion_trail_sound CHECK_RUN_MS=2000 CHECK_EXPECT=changed CHECK_SECOND="$PWD/test/beat.mp4" \
-            ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
-            "$PWD/test/still.png" shots/sound.rgba '{"audio_source":"mover"}'
-          # ... to OBS's mic device, and to desktop + mic together
-          CHECK_CHAIN=motion_trail_sound CHECK_RUN_MS=3000 CHECK_EXPECT=changed CHECK_SECOND="$PWD/test/beat.mp4" CHECK_SECOND_CHANNEL=3 \
-            ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
-            "$PWD/test/still.png" shots/sound-mic.rgba '{"listen_desktop":true,"listen_mic":true,"pulse_zoom":20,"pulse_flash":0.6}'
-          # Strobe Poses, Heat Map (heat alone) and Motion Trail with far-first fade: only movement shows
-          for k in 'strobe|motion_trail_strobe|{"pose_background":2,"every":0.3}' \
-                   'heat|motion_trail_heat|{"warm_up":1,"heat_show":1}' 'farfirst|motion_trail_filter|{"far_first":true}' \
-                   'smoke|motion_trail_smoke|{"smoke_show":1}'; do
-            IFS='|' read -r name id json <<< "$k"
-            CHECK_CHAIN=$id CHECK_RUN_MS=3000 CHECK_EXPECT=motion \
-              ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
-              "$PWD/test/moving.mp4" shots/$name.rgba "$json"
-          done
-          # Sparks must change the picture
-          CHECK_CHAIN=motion_trail_sparks CHECK_RUN_MS=3000 CHECK_EXPECT=changed \
-            ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
-            "$PWD/test/moving.mp4" shots/sparks.rgba '{"spark_backdrop":1}'
-          # Pushable Dots must change the picture
-          CHECK_CHAIN=motion_trail_push CHECK_RUN_MS=2000 CHECK_EXPECT=changed \
-            ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
-            "$PWD/test/moving.mp4" shots/push.rgba '{"push_strength":2}'
-          # Flying Dots, both styles, must change the picture
-          for st in 0 1 2 3; do
-            CHECK_CHAIN=motion_trail_fly CHECK_RUN_MS=3000 CHECK_EXPECT=changed \
-              ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
-              "$PWD/test/moving.mp4" shots/fly$st.rgba "{\"fly_style\":$st,\"shape\":3}"
-          done
-          # Dot Transition, each style halfway: unlike either picture
-          for st in 0 1 2 3; do
-            CHECK_TRANSITION=dot_and_motion_transition CHECK_TRANSITION_TO="$PWD/test/still.png" \
-              ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
-              "$PWD/test/pattern.png" shots/transition$st.rgba "{\"transition_style\":$st}"
-          done
+          test/checks.sh ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" \
+            "$plugin/Contents/Resources" "$PWD/shots"
       - uses: actions/upload-artifact@v4
         with:
           name: macos
