@@ -30,6 +30,14 @@ stack in any order.
 | **Smoke** | Movement gives off smoke in its own colours, which rises, swirls and fades. |
 | **Sparks** | Moving edges throw off glowing sparks that fly out, fall and burn out. |
 | **Sound Pulse** | The picture pulses to the sound of a source you pick (microphone, music, desktop audio). |
+| **Beat Pop** | On every beat, stars, hearts or a picture of your own (an emoji, a logo) pop up over the picture and fade. |
+| **Trigger** | Makes things appear on cue. Sound, movement, either or both set it off; then every filter on the same source with *Follow the Trigger* ticked shows its effect (and, if you like, the whole source appears). |
+
+And one **source**:
+
+| Source | What it does |
+|---|---|
+| **Talking Avatar** | Shows one picture while you are quiet and another while you talk, with a little bounce. |
 
 And one **scene transition**:
 
@@ -38,6 +46,8 @@ And one **scene transition**:
 | **Dot Transition** | The old scene turns into dots, which rain in, pop, ripple out or sweep across into the new scene. |
 
 Stacks to start with, on a webcam:
+- **Trigger** (Set off by: Sound) → **Sparks** + **Glow**, each with *Follow the Trigger* ticked: sparks and glow
+  only while you talk or the music plays.
 - **Motion Trail** (Colours: Neon) → **Dot Image** (Between the dots: see-through): only what moves, in dots.
 - **Motion Trail** (Colours: Neon) → **Echo** (Echoes go: behind) → **Glow**: neon streaks.
 - **Strobe Poses** (Behind the poses: nothing; Pose colours: Neon) → **Glow**: dance moves as neon ghosts.
@@ -291,6 +301,7 @@ Each dot keeps the colour of its home, so pushed dots look like sand being moved
 | Burn for, Spark size | How long each lasts (it shrinks and cools meanwhile) and how thick it is. |
 | Colours | Thermal by default (white-hot, cooling through orange to red); the picture's own colours, one colour, or another palette. |
 | Behind the sparks | The picture, the picture darkened, or nothing (see-through, for stacking). |
+| Bursts with the Trigger | With a [Trigger](#trigger-and-follow-the-trigger) filter on the same source: more sparks while it is set off, and a burst from all over the picture each time it goes off. For sparks on the beat, tick the Trigger's *Only the bass* and *Strength follows the loudness*. 0: the Trigger makes no difference. |
 
 ### Sound Pulse
 
@@ -308,6 +319,59 @@ it alone, or several to mix them; at each moment the loudest of them drives the 
 | Falls back over | How quickly it settles after each hit. |
 | Swells by, Brightens by | How much bigger and brighter the picture gets on a hit. |
 | Colour flash, Ring around the edges, Flash and ring colour | A wash of colour, and a glowing ring at the edges, on each hit. |
+
+### Beat Pop
+
+Put it on a camera or a scene and play some music.
+
+| Setting | What it does |
+|---|---|
+| Picture to pop | A picture of your own (PNG, GIF, ...). Leave it empty for shapes. |
+| Shape, Colours | For shapes: circle, star, heart and so on, in random bright colours or one colour. |
+| How many on each beat, Size, Each lasts | The number of pops per beat, how big, and how long before each has faded. |
+| Drifts up at | How fast they float up while fading (negative: they sink). |
+| Where | Anywhere, around the edges (keeps your face clear), or near the middle. |
+| Desktop audio, microphone, Discord, another source, Only the bass, Sensitivity | What it listens to, as in Sound Pulse. Out of the box: the bass of whatever the computer plays. |
+
+### Trigger and "Follow the Trigger"
+
+The **Trigger** filter makes things appear on cue. On its own it shows nothing: it listens (and watches), and
+other things follow it.
+
+1. Add **Trigger** to a source and pick what sets it off: *Sound*, *Movement*, *Sound or movement*, or
+   *Sound and movement together*.
+2. On any other Dot and Motion filter on the same source, tick **Follow the Trigger**. That filter's effect
+   now shows only while the Trigger is set off; the rest of the time the picture looks as if the filter were
+   switched off. With movement in the rule, the effect shows only *where* things move.
+
+One Trigger serves every filter on its source, so the sound is set up once. A filter with the box unticked, or
+on a source with no Trigger, works exactly as before.
+
+| Setting | What it does |
+|---|---|
+| Set off by | Sound, movement, either one, or both together (where things move while there is sound). |
+| What appears | The filters that follow the Trigger, or those and the whole source (hidden until set off: a picture that appears when you talk, a logo that shows on the beat). |
+| Appears as | A fade, growing dots, or a circle opening from the middle. |
+| The other way round | Hides when set off instead (a "be right back" picture that goes away when you talk). |
+| Desktop audio, microphone, Discord, another source, Only the bass | What it listens to, as in Sound Pulse. Out of the box: the microphone. |
+| Sound sensitivity | Raise it if your voice doesn't set it off; lower it if background noise does. |
+| Strength follows the loudness | Off: it is on or off, with the fades below. On: louder shows more, beat by beat. |
+| Fades in over, Stays on after the sound stops for, Fades out over | The timing. A longer stay keeps it on through the gaps between words. |
+| Movement sensitivity, Moved places stay for, Ignore sudden light changes | As in Motion Trail. |
+
+### Talking Avatar
+
+A source, not a filter: **Sources → + → Talking Avatar**. Give it two pictures (PNGs with see-through
+backgrounds work best; animated GIFs play), and it swaps them as you talk.
+
+| Setting | What it does |
+|---|---|
+| Picture when quiet, Picture when talking | The two pictures. With only one, that one is used for both. |
+| Desktop audio, microphone, Discord, another source, Only the bass, Sensitivity | What it listens to. Out of the box: the microphone. Tick Discord instead for a friend's avatar (Windows). |
+| Keeps talking after the sound stops for | Stops it flickering in the gaps between words. |
+| Changes over | How quickly one picture fades into the other. |
+| Bounces when talking by | How far it hops up with each bit of sound. |
+| Darker when quiet by | Dims the quiet picture. |
 
 ### Only people (with Background Removal)
 
@@ -364,7 +428,8 @@ cmake --preset windows-x64      # or: cmake --preset macos
 cmake --build build_x64 --config Release      # or: build_macos
 ```
 
-Every push is built and checked on all three systems by GitHub Actions (on Windows the installer is also built
+Every check is in one script, [`test/checks.sh`](test/checks.sh), which draws with every filter without a
+window or sound and fails if a result is wrong. Every push is built and checked on all three systems by GitHub Actions (on Windows the installer is also built
 with [Inno Setup](https://jrsoftware.org/isinfo.php), from [`installer/windows.iss`](installer/windows.iss), and
 test-installed): the filters are loaded into a real
 copy of OBS and have to draw (Direct3D 11 on Windows, OpenGL on macOS and Linux). Motion Trail and Motion
@@ -383,6 +448,10 @@ Pushable Dots keeps one pixel per dot (its offset and speed) and moves it like a
 Flying Dots reads a small picture (one pixel per dot: colour and movement) back from the graphics card a frame
 later, decides on the CPU which dot flies where, and draws the dots as squares with their shape cut out.
 Smoke moves last frame's smoke along a slowly changing swirl (the curl of moving noise) and adds the new.
+Sound Pulse, Beat Pop, the Trigger and the Talking Avatar share one listener ([`src/listen.c`](src/listen.c)).
+A filter that follows the Trigger draws its effect into a buffer and mixes it with the picture it started from
+by how far the Trigger is set off ([`data/trigger.effect`](data/trigger.effect)); with the box unticked that
+code is never reached.
 
 Dot Image's look is one OBS effect file, [`data/dotimage.effect`](data/dotimage.effect). For each pixel the
 shader works out which dot cell it is in, averages the picture under that cell, then decides whether the
@@ -398,7 +467,6 @@ in the list in the C file. Pull requests welcome.
 - Signed macOS build, so no Terminal step is needed
 - Presets you can save and switch with a hotkey
 - People-aware effects (dots only on you), brought over from the Dot Image desktop app
-- Sound Pulse (filters reacting to music) and Sparks (particles flying off movement)
 - Animated transitions between looks
 
 Ideas welcome: open an issue with the *Idea for a look* template.

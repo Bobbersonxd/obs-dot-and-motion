@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.0
+
+New:
+
+- **Trigger** filter and a **Follow the Trigger** tick box on every filter: sound, movement, either or both make
+  effects (or a whole source) appear. With the box unticked, filters work exactly as before.
+- **Beat Pop**: stars, hearts or a picture of your own pop up on every beat.
+- **Talking Avatar** (a source): one picture while quiet, another while you talk.
+- **Sparks** can burst on the beat (*Bursts with the Trigger*).
+
+Under the hood:
+
+- One script runs every check on Linux, macOS and Windows; Linux is now checked on GitHub too.
+
 ## 0.6.1
 
 - **Sound Pulse** can listen to desktop audio, the microphone and (on Windows) Discord, each alone or mixed
