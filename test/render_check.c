@@ -12,6 +12,8 @@
 //   CHECK_EXPECT     "motion": the still parts must come out see-through and the moving part must not;
 //                     "changed": the result must differ clearly from the picture with no filters
 //   CHECK_SECOND     a video to play as a second source called "mover" (for Motion Reveal's "source")
+//   CHECK_SECOND_CHANNEL  also put "mover" on this OBS audio channel (1 = Desktop Audio, 3 = Mic/Aux), so it
+//                    plays as if it were that device
 //   CHECK_FRAMES     a folder: every frame drawn is also saved there (0000.rgba ...), for animations
 //   CHECK_TRANSITION a transition id: goes from the picture to CHECK_TRANSITION_TO (another picture), stopped at
 //                    CHECK_T (0..1, default 0.5); the result must differ clearly from both pictures
@@ -70,6 +72,10 @@ static bool open_core(const char *name)
 static int fail(const char *what)
 {
 	fprintf(stderr, "FAIL: %s\n", what);
+	// (stop OBS drawing a source put on an audio channel, which would crash as the program ends)
+	if (obs_initialized())
+		for (uint32_t ch = 1; ch <= 6; ch++)
+			obs_set_output_source(ch, NULL);
 	return 1;
 }
 
@@ -263,6 +269,9 @@ int main(int argc, char **argv)
 		// playing, as if in a scene (so a filter listening to its sound hears it)
 		obs_source_inc_showing(mover);
 		obs_source_inc_active(mover);
+		int ch = atoi(env_or("CHECK_SECOND_CHANNEL", "0"));
+		if (ch > 0)
+			obs_set_output_source((uint32_t)ch, mover);
 	}
 	obs_data_t *fs = argc > 5 ? obs_data_create_from_json(argv[5]) : obs_data_create();
 	if (!fs)
@@ -333,6 +342,8 @@ int main(int argc, char **argv)
 	}
 	bfree(out);
 	printf("OK %ux%u (brightness range %llu..%llu)\n", w, h, (unsigned long long)lo, (unsigned long long)hi);
+	for (uint32_t ch = 1; ch <= 6; ch++)
+		obs_set_output_source(ch, NULL);
 	obs_source_release(mover);
 	obs_source_release(src);
 	for (int i = 0; i < nf; i++)

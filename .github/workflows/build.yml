@@ -122,6 +122,15 @@ jobs:
           ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
             "$PWD/../../../test/still.png" "$PWD/../../../shots/sound.rgba" '{"audio_source":"mover"}'
           if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+          # ... to OBS's desktop audio device, and to desktop + mic + Discord together (no Discord here: just runs)
+          $env:CHECK_SECOND_CHANNEL = "1"
+          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
+            "$PWD/../../../test/still.png" "$PWD/../../../shots/sound-desktop.rgba" '{"listen_desktop":true}'
+          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+          ./render-check.exe "$PWD/../../../stage/dot-and-motion/bin/64bit/dot-and-motion.dll" "$PWD/../../../stage/dot-and-motion/data" `
+            "$PWD/../../../test/still.png" "$PWD/../../../shots/sound-mix.rgba" '{"listen_desktop":true,"listen_mic":true,"listen_discord":true}'
+          if ($LASTEXITCODE -ne 0) { Pop-Location; exit 1 }
+          $env:CHECK_SECOND_CHANNEL = ""
           $env:CHECK_SECOND = ""
           # Strobe Poses, Heat Map (heat alone) and Motion Trail with far-first fade: only movement shows
           $moving = @{ strobe = 'motion_trail_strobe|{"pose_background":2,"every":0.3}';
@@ -223,6 +232,10 @@ jobs:
           CHECK_CHAIN=motion_trail_sound CHECK_RUN_MS=2000 CHECK_EXPECT=changed CHECK_SECOND="$PWD/test/beat.mp4" \
             ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
             "$PWD/test/still.png" shots/sound.rgba '{"audio_source":"mover"}'
+          # ... to OBS's mic device, and to desktop + mic together
+          CHECK_CHAIN=motion_trail_sound CHECK_RUN_MS=2000 CHECK_EXPECT=changed CHECK_SECOND="$PWD/test/beat.mp4" CHECK_SECOND_CHANNEL=3 \
+            ./build_macos/Release/render-check "$plugin/Contents/MacOS/dot-and-motion" "$plugin/Contents/Resources" \
+            "$PWD/test/still.png" shots/sound-mic.rgba '{"listen_desktop":true,"listen_mic":true}'
           # Strobe Poses, Heat Map (heat alone) and Motion Trail with far-first fade: only movement shows
           for k in 'strobe|motion_trail_strobe|{"pose_background":2,"every":0.3}' \
                    'heat|motion_trail_heat|{"warm_up":1,"heat_show":1}' 'farfirst|motion_trail_filter|{"far_first":true}' \

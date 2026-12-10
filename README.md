@@ -294,12 +294,15 @@ Each dot keeps the colour of its home, so pushed dots look like sand being moved
 
 ### Sound Pulse
 
-Put it on what should pulse (a camera, a scene, a Dot Image source), then pick what to listen to in
-*Pulse to the sound of*: your microphone, *Desktop Audio*, or a music source. The source has to be playing
-(in a scene, or one of OBS's own audio devices).
+Put it on what should pulse (a camera, a scene, a Dot Image source), then tick what to listen to. Tick one to use
+it alone, or several to mix them; at each moment the loudest of them drives the pulse.
 
 | Setting | What it does |
 |---|---|
+| Pulse to desktop audio | Everything your computer plays (OBS's *Desktop Audio* devices, set in *Settings > Audio*). |
+| Pulse to the microphone | Your voice (OBS's *Mic/Aux* devices). |
+| Pulse to Discord (voice chat) | Windows only: the people you talk to on Discord, captured from the Discord app on its own (like OBS's *Application Audio Capture*). Discord must be running. |
+| Pulse to another source | Any other source with sound, such as a music player or a video. It has to be playing (in a scene). |
 | Only the bass | On: follows the beat (kick drums, bass). Off: any sound, speech included. |
 | Sensitivity | Raise it if quiet sound barely moves it. |
 | Falls back over | How quickly it settles after each hit. |

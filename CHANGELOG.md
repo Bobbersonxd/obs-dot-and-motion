@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- **Sound Pulse** can listen to desktop audio, the microphone and (on Windows) Discord, each alone or mixed
+  together, plus any other source. Settings saved with 0.6.0 keep working.
+
 ## 0.6.0
 
 New:
