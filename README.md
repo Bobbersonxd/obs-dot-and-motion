@@ -370,7 +370,7 @@ on a source with no Trigger, works exactly as before.
 | Setting | What it does |
 |---|---|
 | Set off by | Sound, movement, either one, or both together (where things move while there is sound). |
-| What appears | The filters that follow the Trigger, or those and the whole source (hidden until set off: a picture that appears when you talk, a logo that shows on the beat). |
+| Hidden until set off | *Only the filters ticked to follow* (the usual choice), or *This whole source too*: then the entire source, with every filter on it whether ticked or not, is hidden until the Trigger is set off (a picture that appears when you talk, a logo that shows on the beat). |
 | Appears as | A fade, growing dots, or a circle opening from the middle. |
 | The other way round | Hides when set off instead (a "be right back" picture that goes away when you talk). |
 | Desktop audio, microphone, which microphone, Discord, another source, Only the bass | What it listens to, as in Sound Pulse. Out of the box: the microphone. |
