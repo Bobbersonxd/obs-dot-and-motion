@@ -317,9 +317,6 @@ int main(int argc, char **argv)
 		if (!src)
 			return fail("could not create the source");
 	}
-	// shown, as in a scene (filters hear about it too, and a video plays)
-	obs_source_inc_showing(src);
-	obs_source_inc_active(src);
 	obs_source_t *mover = NULL;
 	if (*env_or("CHECK_SECOND", "")) {
 		if (!video && !open_core("obs-ffmpeg"))
@@ -343,8 +340,11 @@ int main(int argc, char **argv)
 	obs_data_t *fs = argc > 5 ? obs_data_create_from_json(argv[5]) : obs_data_create();
 	if (!fs)
 		return fail("bad settings JSON");
-	if (*env_or("CHECK_TRANSITION", ""))
+	if (*env_or("CHECK_TRANSITION", "")) {
+		obs_source_inc_showing(src);
+		obs_source_inc_active(src);
 		return check_transition(src, fs, video, argv[4]);
+	}
 	obs_source_t *filters[24] = {0};
 	int nf = 0;
 	char chain[1024];
@@ -357,6 +357,11 @@ int main(int argc, char **argv)
 	}
 	if (!src || (!nf && !*own))
 		return fail("could not create the source or the filter");
+	// shown, as in a scene (filters hear about it too, and a video plays). Only now, with the filters on: OBS
+	// walks a source's filters, unguarded, on the frame it becomes shown, and adding one right then can crash
+	// it (obs_source_video_tick; seen about once in 70 runs on Windows).
+	obs_source_inc_showing(src);
+	obs_source_inc_active(src);
 	os_sleep_ms(video ? 1500 : 400); // a few ticks of the video thread
 	if (*own) // (given time to hear something)
 		os_sleep_ms((uint32_t)atoi(env_or("CHECK_RUN_MS", "0")));

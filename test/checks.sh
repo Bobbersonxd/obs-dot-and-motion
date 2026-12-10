@@ -96,8 +96,9 @@ run trigger-both-quiet moving.mp4 "{\"shows\":1,\"rule\":3,$trig}" "${one[@]}" C
 all=motion_trail_trigger,dotimage_filter,motion_trail_filter,motion_trail_glow,motion_trail_echo,motion_trail_outline
 all=$all,motion_trail_colour_map,motion_trail_reveal,motion_trail_strobe,motion_trail_heat,motion_trail_push
 all=$all,motion_trail_fly,motion_trail_smoke,motion_trail_sparks,motion_trail_sound
-run follow-quiet moving.mp4 '{"follow_trigger":true,"listen_mic":false}' CHECK_CHAIN=$all CHECK_RUN_MS=3000 CHECK_EXPECT=same
-run follow-sound moving.mp4 "{\"follow_trigger\":true,\"source\":\"mover\",$trig}" CHECK_CHAIN=$all CHECK_RUN_MS=3000 \
+# (quiet on a still picture: a video would have moved on between the result and the picture it is compared with)
+run follow-quiet still.png '{"follow_trigger":true,"listen_mic":false}' CHECK_CHAIN=$all CHECK_RUN_MS=3000 CHECK_EXPECT=same
+run follow-sound moving.mp4 "{\"follow_trigger\":true,$trig}" CHECK_CHAIN=$all CHECK_RUN_MS=3000 \
 	CHECK_EXPECT=changed "${beat[@]}"
 run follow-no-trigger still.png '{"follow_trigger":true}' CHECK_CHAIN=motion_trail_colour_map CHECK_RUN_MS=1000 CHECK_EXPECT=changed
 # Beat Pop: on each beat of a second source's sound (pulses) shapes, or a picture, pop up; nothing when quiet
