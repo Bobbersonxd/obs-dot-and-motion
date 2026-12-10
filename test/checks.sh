@@ -115,7 +115,8 @@ run pop-mix still.png "{$popj,\"pop_style\":2,\"pop_colours\":4}" CHECK_CHAIN=mo
 run pop-quiet still.png '{"listen_desktop":false}' CHECK_CHAIN=motion_trail_pop CHECK_RUN_MS=1500 CHECK_EXPECT=same
 # Sparks with "Bursts with the Trigger": a still picture throws sparks on each beat; with it at 0, none
 bursts=(CHECK_CHAIN=motion_trail_trigger,motion_trail_sparks CHECK_RUN_MS=2200 "${pulses[@]}")
-run sparks-burst still.png "{$trig,\"spark_burst\":5,\"spark_size\":10,\"by_loudness\":true,\"release\":0.15}" \
+# (long-lived sparks: several beats' worth are in the air at the end, however slowly the machine draws)
+run sparks-burst still.png "{$trig,\"spark_burst\":5,\"spark_size\":10,\"spark_life\":4,\"by_loudness\":true,\"release\":0.15}" \
 	"${bursts[@]}" CHECK_EXPECT=changed
 run sparks-no-burst still.png "{$trig,\"by_loudness\":true,\"release\":0.15}" "${bursts[@]}" CHECK_EXPECT=same
 # Talking Avatar (a source): one picture when quiet, another while there is sound
@@ -139,6 +140,13 @@ run censor-blur pattern.png '{"censor_area":2,"censor_style":1,"censor_blur":120
 run censor-moves moving.mp4 '{"censor_area":1,"censor_style":2,"censor_colour":255}' "${cen[@]}" CHECK_RUN_MS=3000
 run censor-follow-quiet still.png '{"censor_style":2,"follow_trigger":true,"listen_mic":false}' \
 	CHECK_CHAIN=motion_trail_trigger,motion_trail_censor CHECK_RUN_MS=1500 CHECK_EXPECT=same
+# Outline with "only the lines" following a Trigger: quiet, what is behind the lines stays (nothing, when that is
+# see-through; the darkened picture, which differs from the plain one); with sound the lines come
+cue='"thickness":3,"follow_trigger":true,"outline_cue":1'
+oc=(CHECK_CHAIN=motion_trail_trigger,motion_trail_outline CHECK_RUN_MS=2500)
+run outline-cue-quiet still.png "{$cue,\"background\":0,$trig}" "${oc[@]}" CHECK_EXPECT=empty
+run outline-cue-sound still.png "{$cue,\"background\":0,$trig}" "${oc[@]}" "${beat[@]}"
+run outline-cue-dark still.png "{$cue,\"background\":2,$trig}" "${oc[@]}" CHECK_EXPECT=changed
 # The Trigger's own list of filters. Ticked there, filters follow it without their own box ticked (a quiet
 # Trigger: the picture stays as it was), and go on following when the Trigger is renamed. With two Triggers a
 # filter follows the one it is ticked under: the first is quiet, the second is set off (quiet, the other way round).

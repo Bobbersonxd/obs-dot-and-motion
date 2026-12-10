@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+- **Outline, following a Trigger: "Only the lines"**. The filter stays on without its lines (see-through, the
+  picture, or the picture darkened, as set), and the lines appear when the Trigger is set off.
+
 ## 0.7.1
 
 - **Trigger: a list of the source's other filters**, each with a tick box, to link them from one place. Two

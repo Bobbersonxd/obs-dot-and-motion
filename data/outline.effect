@@ -9,6 +9,7 @@ uniform float thickness;   // how far apart the edge is measured, in pixels
 uniform float edge;        // how strong a change has to be to count as an edge
 uniform float palette_id;  // 0: one colour, 1..6: a palette (by how strong the edge is), 7: rainbow by direction
 uniform float4 colour;
+uniform float lines;       // 1: the lines show, 0: only what is behind them (for "only the lines follow the Trigger")
 uniform float background;  // 0: see-through, 1: the picture, 2: the picture darkened
 
 sampler_state smp {
@@ -58,6 +59,7 @@ float4 PSDraw(VertData v_in) : TARGET
 	else if (palette_id > 0.5)
 		col = mt_palette(0.35 + 0.65 * e, palette_id);
 
+	e *= lines;
 	float4 c = image.Sample(smp, v_in.uv);
 	float4 bg = background < 0.5 ? float4(0.0, 0.0, 0.0, 0.0) : (background < 1.5 ? c : float4(c.rgb * 0.3, c.a));
 	// alpha multiplied in, as OBS expects

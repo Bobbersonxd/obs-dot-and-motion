@@ -222,6 +222,7 @@ Move about: only what moves shows, then fades.
 | How faint an edge still counts | Higher draws more, fainter lines. |
 | Colours | One colour, Rainbow (by the edge's direction), or a palette. |
 | Behind the lines | Nothing (see-through), the picture, or the picture darkened. |
+| The Trigger brings in | With *Follow the Trigger* ticked. *The whole effect*: the plain picture until the Trigger is set off. *Only the lines*: the filter is always on, without its lines, and the lines appear when the Trigger is set off (with *Nothing* behind the lines: lines that flash up with the sound, and nothing else). |
 
 ### Colour Map
 
