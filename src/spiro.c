@@ -592,6 +592,8 @@ static void sp_line_values(struct spiro *s, float core, float glow)
 static void sp_paint(struct spiro *s)
 {
 	size_t segs = s->npts > 1 ? s->npts - 1 : 0;
+	if (!segs && s->keep >= 1.0f && s->have && !s->clear)
+		return; // nothing new and nothing fading: the canvas stays exactly as it is
 	if (segs) {
 		struct gs_vb_data *vd = gs_vertexbuffer_get_data(s->vb);
 		float hw = sp_halo(s);

@@ -15,6 +15,13 @@ sampler_state smp {
 	AddressV = Clamp;
 };
 
+// the canvas copied onto itself each frame: exact texels (a smoothed copy would blur it a little every frame)
+sampler_state smp_exact {
+	Filter   = Point;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
 struct VertData {
 	float4 pos : POSITION;
 	float2 uv  : TEXCOORD0;
@@ -62,7 +69,7 @@ float4 PSLine(LineVert v_in) : TARGET
 
 float4 PSFade(VertData v_in) : TARGET
 {
-	return image.Sample(smp, v_in.uv) * keep;
+	return image.Sample(smp_exact, v_in.uv) * keep;
 }
 
 float4 PSDraw(VertData v_in) : TARGET
