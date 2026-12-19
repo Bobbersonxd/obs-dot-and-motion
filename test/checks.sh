@@ -165,14 +165,15 @@ run mic-other moving.mp4 '{"shows":1,"mic_which":"not there"}' CHECK_CHAIN=motio
 	CHECK_SECOND=$T/beat.mp4 CHECK_SECOND_CHANNEL=3 CHECK_EXPECT=empty
 run mic-picked moving.mp4 '{"shows":1,"mic_which":"mover"}' CHECK_CHAIN=motion_trail_trigger CHECK_RUN_MS=2500 \
 	CHECK_SECOND=$T/beat.mp4 CHECK_SECOND_CHANNEL=3
-# Spiro Patterns (a source): every design draws; random, thick glowing lines with the gears, black background.
+# Spiro Patterns (a source): every design draws (held long: render-check counts frames, not seconds, so on a
+# slow machine a short hold could fade out before the picture is taken); random, thick glowing lines with the gears, black background.
 # Timing: a pattern set to take 2.5 s is finished (and held, so unchanged) by 5 s and 7 s, unlike at 0.4 s (room
 # for slow drawing on the build machines).
 sp=(CHECK_SOURCE=dot_and_motion_spiro CHECK_RUN_MS=2500)
 for m in 1 2 3 4 5 6; do
-	run spiro$m still.png "{\"spiro_pattern\":$m,\"spiro_time\":1,\"spiro_width\":640,\"spiro_height\":640}" "${sp[@]}"
+	run spiro$m still.png "{\"spiro_pattern\":$m,\"spiro_time\":1,\"spiro_hold\":60,\"spiro_width\":640,\"spiro_height\":640}" "${sp[@]}"
 done
-run spiro-random still.png '{"spiro_time":1,"spiro_thickness":12,"spiro_glow":1,"spiro_gears":true,"spiro_background":1}' "${sp[@]}"
+run spiro-random still.png '{"spiro_time":1,"spiro_hold":60,"spiro_thickness":12,"spiro_glow":1,"spiro_gears":true,"spiro_background":1}' "${sp[@]}"
 spt='{"spiro_pattern":1,"spiro_palette":1,"spiro_time":2.5,"spiro_hold":30,"spiro_width":640,"spiro_height":640}'
 run spiro-t04 still.png "$spt" CHECK_SOURCE=dot_and_motion_spiro CHECK_RUN_MS=400
 run spiro-t50 still.png "$spt" CHECK_SOURCE=dot_and_motion_spiro CHECK_RUN_MS=5000
