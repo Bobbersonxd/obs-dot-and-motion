@@ -312,6 +312,7 @@ struct spiro {
 	bool clear;
 	float keep; // canvas fade this frame
 	uint64_t frame;
+	uint64_t wall; // when it last stepped (os clock)
 	struct vec2 *pts;
 	float *prog;
 	size_t npts;
@@ -761,7 +762,15 @@ static void spiro_render(void *data, gs_effect_t *unused)
 		return;
 	float dt = 0.0f;
 	pthread_mutex_lock(&s->lock);
-	if (mt_new_frame(&s->frame, &dt)) {
+	bool step = mt_new_frame(&s->frame, &dt);
+	uint64_t now = os_gettime_ns();
+	// OBS's video clock moves every frame; should it stall (a starved machine), go by the real time instead
+	if (!step && s->wall && now - s->wall > 100000000ULL) {
+		step = true;
+		dt = fminf((float)((now - s->wall) / 1e9), 0.5f);
+	}
+	if (step) {
+		s->wall = now;
 		if (s->restart) {
 			s->restart = false;
 			sp_start(s);
