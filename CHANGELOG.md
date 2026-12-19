@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Spiro Patterns** (a new source): spirograph-style patterns with glowing lines on a see-through background,
+  each drawn in exactly the time you set, then held and faded out. Random, or one of six designs (Spirograph,
+  Outer Gear, Harmonograph, Lissajous, Rose, Epicycles) with its own sliders. Line thickness, glow, colours,
+  fading lines, the gears shown or not, see-through or black background. Checked like the rest (every design
+  draws; a pattern finishes on time).
+
 ## 0.7.2
 
 - **Trigger: one list says what it controls.** "What follows this Trigger" now has *This whole source* as its

@@ -34,11 +34,12 @@ stack in any order.
 | **Censor** | Hides part of the picture behind big pixels, a blur, a bar, or a bar with a word on it ("CENSORED", or your own). |
 | **Trigger** | Makes things appear on cue. Sound, movement, either or both set it off; then whatever you tick in its list (other filters on the source, or the whole source) shows only while it is set off. |
 
-And one **source**:
+And two **sources**:
 
 | Source | What it does |
 |---|---|
 | **Talking Avatar** | Shows one picture while you are quiet and another while you talk, with a little bounce. |
+| **Spiro Patterns** | Draws spirograph-style patterns with glowing lines on a see-through background, each in exactly the time you set: gears in a ring, harmonograph, Lissajous, roses, epicycles, or a random one each time. |
 
 And one **scene transition**:
 
@@ -52,6 +53,8 @@ Stacks to start with, on a webcam:
 - **Motion Trail** (Colours: Neon) → **Dot Image** (Between the dots: see-through): only what moves, in dots.
 - **Motion Trail** (Colours: Neon) → **Echo** (Echoes go: behind) → **Glow**: neon streaks.
 - **Strobe Poses** (Behind the poses: nothing; Pose colours: Neon) → **Glow**: dance moves as neon ghosts.
+- A **Spiro Patterns** source over your camera, with **Glow** → **Echo** on it: glowing patterns drawing
+  themselves in a corner, a new one every 30 seconds.
 
 <p align="center">
   <img src="docs/images/before-after.png" alt="A portrait before and after the Dot Image filter" width="720">
@@ -72,6 +75,34 @@ they are pulled out of the still picture.
 <p align="center">
   <img src="docs/images/flying-dots.gif" alt="Animation: Flying Dots in Flow and Gather styles following two moving balls" width="100%">
 </p>
+
+## Spiro Patterns
+
+A source of its own, so it is a layer: put it over a webcam or a game, move and resize it, and put any filter
+on it (Spiro Patterns → **Glow** → **Echo** is a good start). Each pattern is drawn, held, faded out, and the
+next one starts.
+
+<p align="center">
+  <img src="docs/images/spiro.png" alt="Six patterns: a spirograph with its gears showing, an outer gear, a harmonograph, a glowing Lissajous figure, a thick glowing rose and five-fold epicycles with their circles" width="100%">
+</p>
+
+<p align="center">
+  <img src="docs/images/spiro.gif" alt="Animation: a gear rolling inside a ring draws a star pattern, line by line" width="320">
+</p>
+
+- **Pattern**: *Random* (a new design and new settings every time), or one design with its own sliders:
+  Spirograph (gear teeth, ring teeth, pen hole), Outer Gear, Harmonograph, Lissajous, Rose, Epicycles.
+- **Each pattern takes**: every pattern, simple or busy, is drawn in exactly this long (2 s to 10 min); its
+  speed is set to fit. Then it stays for a while and fades out.
+- **Line thickness** and **Glow**; colours (six sets, a different one each time, or one colour); lines can fade
+  as they go; **Show the gears** draws the mechanism; background see-through or black; any size.
+- **Next pattern now** button.
+
+Patterns drawn in one design with set colours look the same every time; anything set to random is new each
+time. Every picture here was drawn by the source itself.
+
+The maths: every design is a sum of spinning arrows (complex numbers), and each step is a single complex
+multiply per arrow, so drawing needs no sine or cosine at all.
 
 ## Dot Image looks
 
@@ -392,6 +423,26 @@ backgrounds work best; animated GIFs play), and it swaps them as you talk.
 | Bounces when talking by | How far it hops up with each bit of sound. |
 | Darker when quiet by | Dims the quiet picture. |
 
+### Spiro Patterns
+
+A source, not a filter: **Sources → + → Spiro Patterns**. It draws on a see-through background, so put it
+above the sources it should cover, and size it like any other source.
+
+| Setting | What it does |
+|---|---|
+| Pattern | *Random*: a new design with new settings every time. Or one design: Spirograph (gear inside a ring), Outer Gear (gear around a ring), Harmonograph (swinging pendulums), Lissajous (two waves), Rose (petals), Epicycles (circles on circles). |
+| (the design's own sliders) | Shown when one design is picked. Spirograph: gear teeth, ring teeth, pen hole (the ratio of the teeth decides how many loops). Harmonograph: the two swings and how out of tune they are. Lissajous: the two waves and a slow drift. Rose: petals *n*, divider *d* (r = c + cos(n/d · θ)), bloom *c*. Epicycles: symmetry, how many circles, how much smaller each one is. |
+| New random settings every time | With one design picked: keep the design, change its settings each time. |
+| Each pattern takes | How long each pattern takes to draw, 2 s to 10 minutes. Busy patterns are drawn faster, simple ones slower, so every one finishes on time. |
+| Then stays for, Then fades out over | What happens once it is drawn, before the next one starts. |
+| Lines fade after | 0: lines stay until the pattern ends. Otherwise each bit of line fades out after about this long, so only the newest part shows. |
+| Line thickness, Glow | How thick the line is, in pixels, and how much soft light is around it. |
+| Colours | Aurora, Ember, Ice, Neon, Rainbow or Gold, a different set every time, or one colour. The colours run along the line as it is drawn. |
+| Show the gears | Draws the ring and gear, the circles, or the pendulums, and the pen, on top. They are not kept in the drawing. |
+| Background | See-through or black. |
+| Width, Height | The source's size in pixels. The pattern fits inside it. |
+| Next pattern now | Starts the next pattern straight away. |
+
 ### Only people (with Background Removal)
 
 To make the motion filters react only to people and not, say, a curtain or a screen behind you, put the free
@@ -453,7 +504,9 @@ with [Inno Setup](https://jrsoftware.org/isinfo.php), from [`installer/windows.i
 test-installed): the filters are loaded into a real
 copy of OBS and have to draw (Direct3D 11 on Windows, OpenGL on macOS and Linux). Motion Trail and Motion
 Reveal, Strobe Poses and Heat Map must leave still parts see-through on `test/moving.mp4`; the other filters
-must really change their picture; Dot Transition, stopped halfway in each style, must look like neither scene.
+must really change their picture; Dot Transition, stopped halfway in each style, must look like neither scene;
+every Spiro Patterns design must draw, and a pattern set to take 1 s must be finished, and stay unchanged,
+after it.
 
 ### How it works
 
@@ -467,6 +520,13 @@ Pushable Dots keeps one pixel per dot (its offset and speed) and moves it like a
 Flying Dots reads a small picture (one pixel per dot: colour and movement) back from the graphics card a frame
 later, decides on the CPU which dot flies where, and draws the dots as squares with their shape cut out.
 Smoke moves last frame's smoke along a slowly changing swirl (the curl of moving noise) and adds the new.
+Spiro Patterns ([`src/spiro.c`](src/spiro.c)) works out the pen on the CPU: each design is a sum of rotating
+complex numbers, and one step is one complex multiply per number (the rotations are worked out once per
+pattern), so the loop has no sine or cosine. How many steps a pattern needs is known from the gear ratio, so
+the speed is set to make it finish on time. Each frame's new stretch of line goes to the graphics card as
+round-ended strokes with a soft halo ([`data/spiro.effect`](data/spiro.effect)), drawn into a canvas that is
+kept from frame to frame (half floats, two textures in turns) and blended by taking the brighter colour, so
+lines crossing themselves do not pile up into white.
 Sound Pulse, Beat Pop, the Trigger and the Talking Avatar share one listener ([`src/listen.c`](src/listen.c)).
 A filter that follows the Trigger draws its effect into a buffer and mixes it with the picture it started from
 by how far the Trigger is set off ([`data/trigger.effect`](data/trigger.effect)); with the box unticked that

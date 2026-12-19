@@ -1,0 +1,99 @@
+// Spiro Patterns: Line draws each piece of line as a capsule (a round-ended stroke) with a soft halo, colours
+// premultiplied (blended with MAX into the canvas); Fade keeps the canvas, dimmed; Draw shows it, over an
+// optional background.
+
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float keep;          // canvas kept this frame (1: all of it)
+uniform float core;          // half the line thickness, px
+uniform float glow;          // 0..1 halo strength
+uniform float4 background;   // premultiplied (a = 0: see-through)
+
+sampler_state smp {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+// uv: x across, y along (px), z length, w half width of the whole capsule
+struct LineVert {
+	float4 pos   : POSITION;
+	float4 color : COLOR;
+	float4 uv    : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+LineVert VSLine(LineVert v_in)
+{
+	LineVert v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.color = v_in.color;
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float4 PSLine(LineVert v_in) : TARGET
+{
+	float along = v_in.uv.y;
+	float off = along < 0.0 ? along : (along > v_in.uv.z ? along - v_in.uv.z : 0.0);
+	float d = sqrt(v_in.uv.x * v_in.uv.x + off * off);
+	float hw = max(v_in.uv.w, 0.001);
+	// core: the line itself, 1px soft edge; with core = 0 the capsule's own half width is the line
+	float c = core > 0.0 ? core : hw;
+	float line_k = saturate(c + 0.5 - d);
+	float halo = glow * 0.8 * exp(-4.0 * (d / hw) * (d / hw)) * saturate((hw - d) * 0.5);
+	float a = max(line_k, halo) * v_in.color.a;
+	// the middle of thick lines a little whiter, like a hot neon tube
+	float3 rgb = lerp(v_in.color.rgb, float3(1.0, 1.0, 1.0), 0.35 * line_k * saturate(1.0 - d / max(c, 0.001)));
+	return float4(rgb * a, a);
+}
+
+float4 PSFade(VertData v_in) : TARGET
+{
+	return image.Sample(smp, v_in.uv) * keep;
+}
+
+float4 PSDraw(VertData v_in) : TARGET
+{
+	float4 c = image.Sample(smp, v_in.uv);
+	return c + background * (1.0 - c.a);
+}
+
+technique Line
+{
+	pass
+	{
+		vertex_shader = VSLine(v_in);
+		pixel_shader  = PSLine(v_in);
+	}
+}
+
+technique Fade
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSFade(v_in);
+	}
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSDraw(v_in);
+	}
+}
