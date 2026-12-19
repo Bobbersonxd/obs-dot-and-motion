@@ -505,7 +505,7 @@ test-installed): the filters are loaded into a real
 copy of OBS and have to draw (Direct3D 11 on Windows, OpenGL on macOS and Linux). Motion Trail and Motion
 Reveal, Strobe Poses and Heat Map must leave still parts see-through on `test/moving.mp4`; the other filters
 must really change their picture; Dot Transition, stopped halfway in each style, must look like neither scene;
-every Spiro Patterns design must draw, and a pattern set to take 1 s must be finished, and stay unchanged,
+every Spiro Patterns design must draw, and a pattern set to take 2.5 s must be finished, and stay unchanged,
 after it.
 
 ### How it works

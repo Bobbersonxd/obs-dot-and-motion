@@ -166,22 +166,22 @@ run mic-other moving.mp4 '{"shows":1,"mic_which":"not there"}' CHECK_CHAIN=motio
 run mic-picked moving.mp4 '{"shows":1,"mic_which":"mover"}' CHECK_CHAIN=motion_trail_trigger CHECK_RUN_MS=2500 \
 	CHECK_SECOND=$T/beat.mp4 CHECK_SECOND_CHANNEL=3
 # Spiro Patterns (a source): every design draws; random, thick glowing lines with the gears, black background.
-# Timing: a pattern set to take 1 s is finished (and held, so unchanged) by 3 s and 5 s, unlike at 0.4 s (room
-# for slow software drawing on the build machines).
-sp=(CHECK_SOURCE=dot_and_motion_spiro CHECK_RUN_MS=1500)
+# Timing: a pattern set to take 2.5 s is finished (and held, so unchanged) by 5 s and 7 s, unlike at 0.4 s (room
+# for slow drawing on the build machines).
+sp=(CHECK_SOURCE=dot_and_motion_spiro CHECK_RUN_MS=2500)
 for m in 1 2 3 4 5 6; do
 	run spiro$m still.png "{\"spiro_pattern\":$m,\"spiro_time\":1,\"spiro_width\":640,\"spiro_height\":640}" "${sp[@]}"
 done
 run spiro-random still.png '{"spiro_time":1,"spiro_thickness":12,"spiro_glow":1,"spiro_gears":true,"spiro_background":1}' "${sp[@]}"
-spt='{"spiro_pattern":1,"spiro_palette":1,"spiro_time":1,"spiro_hold":30,"spiro_width":640,"spiro_height":640}'
+spt='{"spiro_pattern":1,"spiro_palette":1,"spiro_time":2.5,"spiro_hold":30,"spiro_width":640,"spiro_height":640}'
 run spiro-t04 still.png "$spt" CHECK_SOURCE=dot_and_motion_spiro CHECK_RUN_MS=400
-run spiro-t30 still.png "$spt" CHECK_SOURCE=dot_and_motion_spiro CHECK_RUN_MS=3000
 run spiro-t50 still.png "$spt" CHECK_SOURCE=dot_and_motion_spiro CHECK_RUN_MS=5000
-if [ -f "$SHOTS/spiro-t30.rgba" ] && { [ -z "${ONLY:-}" ] || [[ spiro-time =~ $ONLY ]]; }; then
-	if ! cmp -s "$SHOTS/spiro-t30.rgba" "$SHOTS/spiro-t50.rgba"; then
+run spiro-t70 still.png "$spt" CHECK_SOURCE=dot_and_motion_spiro CHECK_RUN_MS=7000
+if [ -f "$SHOTS/spiro-t50.rgba" ] && { [ -z "${ONLY:-}" ] || [[ spiro-time =~ $ONLY ]]; }; then
+	if ! cmp -s "$SHOTS/spiro-t50.rgba" "$SHOTS/spiro-t70.rgba"; then
 		echo "FAILED  spiro-time: still drawing after its time was up"
 		failed+=(spiro-time)
-	elif cmp -s "$SHOTS/spiro-t04.rgba" "$SHOTS/spiro-t30.rgba"; then
+	elif cmp -s "$SHOTS/spiro-t04.rgba" "$SHOTS/spiro-t50.rgba"; then
 		echo "FAILED  spiro-time: nothing drawn after 0.4 s"
 		failed+=(spiro-time)
 	else
